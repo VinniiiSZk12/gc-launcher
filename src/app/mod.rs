@@ -19,6 +19,10 @@ enum SettingsPage { General, Assetto, Controls, Video, Audio, Csp, Content, Deve
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct QuickDrivePreset {
     name: String,
+    selected_car: String,
+    selected_skin: String,
+    selected_track: String,
+    selected_layout: String,
     session: usize,
     time: f32,
     temperature: f32,
@@ -108,7 +112,8 @@ impl GcLauncherApp {
             drive_use_custom_data: saved_bool("gc.drive_use_custom_data", true),
             drive_extended_physics: saved_bool("gc.drive_extended_physics", false),
             drive_start_from: saved_value("gc.drive_start_from").unwrap_or_else(|| "Pits".into()),
-            drive_presets, selected_drive_preset: None,
+            drive_presets,
+            selected_drive_preset: saved_value("gc.selected_drive_preset").and_then(|value| value.parse::<usize>().ok()),
             preview_textures: HashMap::new(), preview_failures: HashSet::new(),
         }
     }
@@ -682,7 +687,12 @@ impl GcLauncherApp {
 
     fn snapshot_drive_preset(&self, name: String) -> QuickDrivePreset {
         QuickDrivePreset {
-            name, session: self.session, time: self.drive_time, temperature: self.drive_temperature,
+            name,
+            selected_car: self.selected_car.clone(),
+            selected_skin: self.selected_skin.clone(),
+            selected_track: self.selected_track.clone(),
+            selected_layout: self.selected_layout.clone(),
+            session: self.session, time: self.drive_time, temperature: self.drive_temperature,
             wind_speed: self.drive_wind_speed, wind_direction: self.drive_wind_direction,
             ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
             position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
@@ -696,6 +706,10 @@ impl GcLauncherApp {
     }
 
     fn apply_drive_preset(&mut self, preset: &QuickDrivePreset) {
+        self.selected_car = preset.selected_car.clone();
+        self.selected_skin = preset.selected_skin.clone();
+        self.selected_track = preset.selected_track.clone();
+        self.selected_layout = preset.selected_layout.clone();
         self.session = preset.session.min(7);
         self.drive_time = preset.time.clamp(0.0, 24.0);
         self.drive_temperature = preset.temperature.clamp(0.0, 40.0);
@@ -1590,6 +1604,7 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_extended_physics", self.drive_extended_physics.to_string());
         storage.set_string("gc.drive_start_from", self.drive_start_from.clone());
         if let Ok(value) = serde_json::to_string(&self.drive_presets) { storage.set_string("gc.drive_presets", value); }
+        if let Some(index) = self.selected_drive_preset { storage.set_string("gc.selected_drive_preset", index.to_string()); }
         storage.set_string("gc.show_advanced", self.show_advanced.to_string());
         storage.set_string("gc.enable_abs", self.enable_abs.to_string());
         storage.set_string("gc.enable_tc", self.enable_tc.to_string());
