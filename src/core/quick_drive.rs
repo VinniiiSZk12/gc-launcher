@@ -38,6 +38,8 @@ pub struct SessionConfig {
     pub time_hours: f32,
     pub time_multiplier: f32,
     pub ambient_temperature: f32,
+    pub road_temperature: f32,
+    pub custom_road_temperature: bool,
     pub wind_speed_min: f32,
     pub wind_speed_max: f32,
     pub wind_direction: f32,
@@ -185,7 +187,11 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     let seconds = time * 3600.0;
     let sun_angle = 16.0 * (seconds - 46800.0) / 3600.0;
     let ambient = if config.ambient_temperature.is_finite() { config.ambient_temperature.clamp(0.0, 40.0) } else { 22.0 };
-    let road = road_temperature(seconds, ambient).clamp(ambient, 60.0);
+    let road = if config.custom_road_temperature {
+        if config.road_temperature.is_finite() { config.road_temperature.clamp(0.0, 60.0) } else { ambient }
+    } else {
+        road_temperature(seconds, ambient).clamp(ambient, 60.0)
+    };
     let mut generated_opponents = if matches!(config.session, 0 | 1 | 2 | 4 | 6 | 8) {
         config.opponents.clone()
     } else {
@@ -844,7 +850,8 @@ mod tests {
             random_starting_position: false, start_from: "Starting grid".into(),
             player_ballast: 10.0, player_restrictor: 0.0, time_hours: 14.0,
             time_multiplier: 1.0,
-            ambient_temperature: 22.0, wind_speed_min: 4.0, wind_speed_max: 4.0, wind_direction: 180.0,
+            ambient_temperature: 22.0, road_temperature: 31.4, custom_road_temperature: false,
+            wind_speed_min: 4.0, wind_speed_max: 4.0, wind_direction: 180.0,
             weather: "Clear".into(), track_state: "Optimum".into(),
             track_session_start: 100.0, track_session_transfer: 100.0,
             track_randomness: 0.0, track_lap_gain: 1.0,
@@ -923,6 +930,16 @@ mod tests {
         assert!(ini.contains("AUTO_BRAKE=1"));
         assert!(ini.contains("AUTO_SHIFTER=1"));
         assert!(ini.contains("SLIPSTREAM=0"));
+    }
+
+    #[test]
+    fn custom_road_temperature_overrides_derived_temperature() {
+        let mut config = base_config();
+        config.custom_road_temperature = true;
+        config.road_temperature = 42.6;
+        assert!(render_race_ini(&config).unwrap().contains("ROAD=43"));
+        config.road_temperature = 90.0;
+        assert!(render_race_ini(&config).unwrap().contains("ROAD=60"));
     }
 
     #[test]
