@@ -473,16 +473,17 @@ mod tests {
         let cfg = profile.join("Documents").join("Assetto Corsa").join("cfg");
         fs::create_dir_all(&cfg).unwrap();
         fs::write(cfg.join("race.ini"), "ORIGINAL_CONFIG=1").unwrap();
+        fs::write(cfg.join("assists.ini"), "ORIGINAL_ASSISTS=1").unwrap();
 
         let (path, restore) = write_race_ini_for_profile(&profile, &base_config()).unwrap();
         let generated = fs::read_to_string(&path).unwrap();
         assert!(generated.contains("TRACK=ks_barcelona"));
         assert!(cfg.join("race.ini.gc-backup").is_file());
-        assert!(cfg.join("assists.ini").is_file());
+        assert!(cfg.join("assists.ini.gc-backup").is_file());
 
         restore.restore().unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "ORIGINAL_CONFIG=1");
-        assert!(!cfg.join("assists.ini").exists());
+        assert_eq!(fs::read_to_string(cfg.join("assists.ini")).unwrap(), "ORIGINAL_ASSISTS=1");
         let _ = fs::remove_dir_all(profile);
     }
 
@@ -494,8 +495,10 @@ mod tests {
         let profile = std::env::temp_dir().join(format!("gc-race-new-{nonce}"));
         let (path, restore) = write_race_ini_for_profile(&profile, &base_config()).unwrap();
         assert!(path.is_file());
+        assert!(path.parent().unwrap().join("assists.ini").is_file());
         restore.restore().unwrap();
         assert!(!path.exists());
+        assert!(!path.parent().unwrap().join("assists.ini").exists());
         let _ = fs::remove_dir_all(profile);
     }
 
