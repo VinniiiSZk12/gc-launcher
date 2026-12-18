@@ -25,6 +25,10 @@ pub struct GcLauncherApp {
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
     ui_scale: f32, status_message: String,
+    drive_time: f32, drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
+    drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
+    drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
+    drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
 }
 
 impl GcLauncherApp {
@@ -40,6 +44,8 @@ impl GcLauncherApp {
         )).unwrap_or_default();
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(7);
+        let saved_f32 = |key: &str, default: f32| saved_value(key).and_then(|value| value.parse::<f32>().ok()).unwrap_or(default);
+        let saved_bool = |key: &str, default: bool| saved_value(key).and_then(|value| value.parse::<bool>().ok()).unwrap_or(default);
         Self {
             installation, cars_cache, tracks_cache, status, page: Page::Drive, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Conditions, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
@@ -51,6 +57,15 @@ impl GcLauncherApp {
             auto_clutch: false, fuel: true, tyre_wear: true, damage: true,
             weather_fx: true, rain_fx: false, fullscreen: false, vsync: true,
             ui_scale: 1.0, status_message: "GC Launcher · interface em desenvolvimento".into(),
+            drive_time: saved_f32("gc.drive_time", 14.0), drive_temperature: saved_f32("gc.drive_temperature", 22.0),
+            drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0), drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
+            drive_ballast: saved_f32("gc.drive_ballast", 0.0), drive_restrictor: saved_f32("gc.drive_restrictor", 0.0),
+            drive_opponents: saved_f32("gc.drive_opponents", 19.0), drive_position: saved_f32("gc.drive_position", 1.0),
+            drive_aggression: saved_f32("gc.drive_aggression", 50.0), drive_density: saved_f32("gc.drive_density", 80.0),
+            drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "Clear".into()),
+            drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
+            drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
+            drive_tyre_blankets: saved_bool("gc.drive_tyre_blankets", false),
         }
     }
 
@@ -613,39 +628,35 @@ impl GcLauncherApp {
                     columns[0].vertical(|ui| {
                         ui.label(RichText::new("TIME").size(9.0).strong().color(MUTED));
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("14:00").size(17.0).strong().color(TEXT));
+                            ui.label(RichText::new(format!("{:02.0}:00", self.drive_time)).size(17.0).strong().color(TEXT));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("↻"); });
                         });
-                        let mut time = 14.0_f32;
-                        ui.add(egui::Slider::new(&mut time, 0.0..=24.0).show_value(false));
+                        ui.add(egui::Slider::new(&mut self.drive_time, 0.0..=24.0).show_value(false));
                         ui.add_space(7.0);
                         ui.label(RichText::new("TRACK STATE").size(9.0).strong().color(MUTED));
-                        egui::ComboBox::from_id_source("qd_track_state").selected_text("Optimum").width(ui.available_width()).show_ui(ui, |ui| {
-                            for value in ["Green", "Fast", "Optimum", "Dusty", "Old"] { let _ = ui.selectable_label(value == "Optimum", value); }
+                        egui::ComboBox::from_id_source("qd_track_state").selected_text(&self.drive_track_state).width(ui.available_width()).show_ui(ui, |ui| {
+                            for value in ["Green", "Fast", "Optimum", "Dusty", "Old"] { ui.selectable_value(&mut self.drive_track_state, value.to_owned(), value); }
                         });
                     });
                     columns[1].vertical(|ui| {
                         ui.label(RichText::new("WEATHER").size(9.0).strong().color(MUTED));
-                        egui::ComboBox::from_id_source("qd_weather").selected_text("Clear").width(ui.available_width()).show_ui(ui, |ui| {
-                            for value in ["Clear", "Few clouds", "Mid clear", "Heavy clouds", "Light rain", "Thunderstorm"] { let _ = ui.selectable_label(value == "Clear", value); }
+                        egui::ComboBox::from_id_source("qd_weather").selected_text(&self.drive_weather).width(ui.available_width()).show_ui(ui, |ui| {
+                            for value in ["Clear", "Few clouds", "Mid clear", "Heavy clouds", "Light rain", "Thunderstorm"] { ui.selectable_value(&mut self.drive_weather, value.to_owned(), value); }
                         });
                         ui.add_space(12.0);
                         ui.label(RichText::new("WIND SPEED").size(9.0).strong().color(MUTED));
-                        let mut wind_speed = 4.0_f32;
-                        ui.add(egui::Slider::new(&mut wind_speed, 0.0..=30.0).show_value(true).suffix(" km/h"));
+                        ui.add(egui::Slider::new(&mut self.drive_wind_speed, 0.0..=30.0).show_value(true).suffix(" km/h"));
                     });
                     columns[2].vertical(|ui| {
                         ui.label(RichText::new("TEMPERATURE").size(9.0).strong().color(MUTED));
-                        let mut temperature = 22.0_f32;
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new("22 °C").size(17.0).strong().color(TEXT));
+                            ui.label(RichText::new(format!("{:.0} °C", self.drive_temperature)).size(17.0).strong().color(TEXT));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("↻"); });
                         });
-                        ui.add(egui::Slider::new(&mut temperature, 0.0..=40.0).show_value(false));
+                        ui.add(egui::Slider::new(&mut self.drive_temperature, 0.0..=40.0).show_value(false));
                         ui.add_space(7.0);
                         ui.label(RichText::new("WIND DIRECTION").size(9.0).strong().color(MUTED));
-                        let mut wind_direction = 180.0_f32;
-                        ui.add(egui::Slider::new(&mut wind_direction, 0.0..=360.0).show_value(true).suffix("°"));
+                        ui.add(egui::Slider::new(&mut self.drive_wind_direction, 0.0..=360.0).show_value(true).suffix("°"));
                     });
                 });
             });
@@ -688,11 +699,10 @@ impl GcLauncherApp {
                 ui.checkbox(&mut self.tyre_wear, "Tyre wear");
                 ui.checkbox(&mut self.fuel, "Fuel consumption");
                 ui.checkbox(&mut self.damage, "Mechanical damage");
-                ui.checkbox(&mut self.show_advanced, "Tyre blankets");
+                ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
                 ui.add_space(8.0);
                 ui.label(RichText::new("CAR-SPECIFIC CONTROLS").size(9.0).strong().color(MUTED));
-                let mut specific_controls = false;
-                ui.checkbox(&mut specific_controls, "Use specific controls");
+                ui.checkbox(&mut self.drive_specific_controls, "Use specific controls");
             });
             ui.add_space(18.0);
             ui.allocate_ui_with_layout(Vec2::new((remaining - 198.0).max(320.0), ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
@@ -726,7 +736,7 @@ impl GcLauncherApp {
                     columns[0].vertical(|ui| {
                         match self.session {
                             0 | 1 => {
-                                ui.checkbox(&mut self.show_advanced, "Penalties");
+                                ui.checkbox(&mut self.drive_penalties, "Penalties");
                                 ui.add_space(10.0);
                                 ui.label(RichText::new("START FROM").size(9.0).strong().color(MUTED));
                                 egui::ComboBox::from_id_source("qd_start_from").selected_text("Pits").width(ui.available_width()).show_ui(ui, |ui| {
@@ -735,21 +745,18 @@ impl GcLauncherApp {
                                 });
                             }
                             2 => {
-                                let mut opponents = 19.0_f32;
                                 ui.label(RichText::new("OPPONENTS").size(9.0).strong().color(MUTED));
-                                ui.add(egui::Slider::new(&mut opponents, 1.0..=29.0).show_value(true));
-                                let mut position = 1.0_f32;
+                                ui.add(egui::Slider::new(&mut self.drive_opponents, 1.0..=29.0).show_value(true));
                                 ui.label(RichText::new("STARTING POSITION").size(9.0).strong().color(MUTED));
-                                ui.add(egui::Slider::new(&mut position, 1.0..=30.0).show_value(true));
+                                ui.add(egui::Slider::new(&mut self.drive_position, 1.0..=30.0).show_value(true));
                             }
                             3 => {
                                 ui.checkbox(&mut self.show_advanced, "Show best lap reference");
                                 ui.label(RichText::new("HOTLAP SESSION").size(10.0).color(MUTED));
                             }
                             4 => {
-                                let mut density = 80.0_f32;
                                 ui.label(RichText::new("TRAFFIC DENSITY").size(9.0).strong().color(MUTED));
-                                ui.add(egui::Slider::new(&mut density, 0.0..=100.0).show_value(true).suffix("%"));
+                                ui.add(egui::Slider::new(&mut self.drive_density, 0.0..=100.0).show_value(true).suffix("%"));
                             }
                             _ => {
                                 ui.label(RichText::new("SESSION RULES").size(9.0).strong().color(MUTED));
@@ -759,17 +766,14 @@ impl GcLauncherApp {
                     });
                     columns[1].vertical(|ui| {
                         ui.label(RichText::new("BALLAST").size(9.0).strong().color(MUTED));
-                        let mut ballast = 0.0_f32;
-                        ui.add(egui::Slider::new(&mut ballast, 0.0..=200.0).show_value(true).suffix(" kg"));
+                        ui.add(egui::Slider::new(&mut self.drive_ballast, 0.0..=200.0).show_value(true).suffix(" kg"));
                         ui.add_space(8.0);
                         ui.label(RichText::new("RESTRICTOR").size(9.0).strong().color(MUTED));
-                        let mut restrictor = 0.0_f32;
-                        ui.add(egui::Slider::new(&mut restrictor, 0.0..=100.0).show_value(true).suffix("%"));
+                        ui.add(egui::Slider::new(&mut self.drive_restrictor, 0.0..=100.0).show_value(true).suffix("%"));
                         ui.add_space(8.0);
                         if self.session == 2 {
-                            let mut aggression = 50.0_f32;
                             ui.label(RichText::new("AGGRESSION").size(9.0).strong().color(MUTED));
-                            ui.add(egui::Slider::new(&mut aggression, 0.0..=100.0).show_value(true).suffix("%"));
+                            ui.add(egui::Slider::new(&mut self.drive_aggression, 0.0..=100.0).show_value(true).suffix("%"));
                         }
                     });
                 });
@@ -1380,6 +1384,21 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.selected_layout", self.selected_layout.clone());
         storage.set_string("gc.selected_showroom", self.selected_showroom.clone());
         storage.set_string("gc.session", self.session.to_string());
+        storage.set_string("gc.drive_time", self.drive_time.to_string());
+        storage.set_string("gc.drive_temperature", self.drive_temperature.to_string());
+        storage.set_string("gc.drive_wind_speed", self.drive_wind_speed.to_string());
+        storage.set_string("gc.drive_wind_direction", self.drive_wind_direction.to_string());
+        storage.set_string("gc.drive_ballast", self.drive_ballast.to_string());
+        storage.set_string("gc.drive_restrictor", self.drive_restrictor.to_string());
+        storage.set_string("gc.drive_opponents", self.drive_opponents.to_string());
+        storage.set_string("gc.drive_position", self.drive_position.to_string());
+        storage.set_string("gc.drive_aggression", self.drive_aggression.to_string());
+        storage.set_string("gc.drive_density", self.drive_density.to_string());
+        storage.set_string("gc.drive_weather", self.drive_weather.clone());
+        storage.set_string("gc.drive_track_state", self.drive_track_state.clone());
+        storage.set_string("gc.drive_penalties", self.drive_penalties.to_string());
+        storage.set_string("gc.drive_specific_controls", self.drive_specific_controls.to_string());
+        storage.set_string("gc.drive_tyre_blankets", self.drive_tyre_blankets.to_string());
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
