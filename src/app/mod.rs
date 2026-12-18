@@ -162,6 +162,7 @@ pub struct GcLauncherApp {
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
+    setup_cache: HashMap<String, Vec<String>>,
     running_game: Option<Child>,
     race_ini_restore: Option<RaceIniRestore>,
 }
@@ -244,12 +245,13 @@ impl GcLauncherApp {
             drive_presets,
             selected_drive_preset,
             drive_preset_name,
-            preview_textures: HashMap::new(), preview_failures: HashSet::new(),
+            preview_textures: HashMap::new(), preview_failures: HashSet::new(), setup_cache: HashMap::new(),
             running_game: None, race_ini_restore: None,
         }
     }
 
     fn refresh_detection(&mut self) {
+        self.setup_cache.clear();
         self.installation = ac_root::detect();
         if let Some(installation) = &self.installation {
             self.cars_cache = crate::core::content::scan_cars(&installation.root.join("content").join("cars"));
@@ -260,6 +262,15 @@ impl GcLauncherApp {
         }
         self.status = if self.installation.is_some() { "Instalação do Assetto Corsa detectada".into() } else { "Assetto Corsa não detectado nesta pasta".into() };
         self.status_message = self.status.clone();
+    }
+
+    fn cached_setups_for_car(&mut self, car_id: &str) -> Vec<String> {
+        if let Some(setups) = self.setup_cache.get(car_id) {
+            return setups.clone();
+        }
+        let setups = self.available_setups_for_car(car_id);
+        self.setup_cache.insert(car_id.to_owned(), setups.clone());
+        setups
     }
 
     fn nav_item(&mut self, ui: &mut egui::Ui, page: Page, icon: &str, label: &str) {
@@ -930,8 +941,10 @@ impl GcLauncherApp {
             String::new()
         };
 
-        let setup_options_by_car = self.cars_cache.iter()
-            .map(|entry| (entry.id.clone(), self.available_setups_for_car(&entry.id)))
+        let mut setup_car_ids = self.drive_opponents_grid.iter().map(|opponent| opponent.car_id.clone()).collect::<HashSet<_>>();
+        setup_car_ids.insert(car.id.clone());
+        let setup_options_by_car = setup_car_ids.into_iter()
+            .map(|car_id| { let setups = self.available_setups_for_car(&car_id); (car_id, setups) })
             .collect::<HashMap<_, _>>();
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.subsec_nanos() as usize).unwrap_or(0);
@@ -1110,16 +1123,19 @@ impl GcLauncherApp {
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
-        let opponent_setup_options = car_options.iter()
-            .map(|car| (car.id.clone(), self.available_setups_for_car(&car.id)))
-            .collect::<HashMap<_, _>>();
+        let mut opponent_setup_options = HashMap::new();
+        for car in &car_options {
+            let setups = self.cached_setups_for_car(&car.id);
+            opponent_setup_options.insert(car.id.clone(), setups);
+        }
         let track_options = self.tracks_cache.clone();
         let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
         let selected_track_entry = track_options.iter().find(|entry| entry.id == self.selected_track);
         let car_name = selected_car_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_car.clone());
         let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_track.clone());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
-        let setup_options = self.available_setups_for_car(&self.selected_car);
+        let selected_setup_car = self.selected_car.clone();
+        let setup_options = self.cached_setups_for_car(&selected_setup_car);
         if !self.drive_setup.is_empty() && !setup_options.contains(&self.drive_setup) {
             self.drive_setup.clear();
         }
