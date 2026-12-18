@@ -624,86 +624,150 @@ impl GcLauncherApp {
             }
             "Clima" => {
                 ui.columns(3, |cols| {
-                    Self::stat_card(&mut cols[0], "WEATHERFX", if self.weather_fx { "Ativo" } else { "Inativo" }, "Custom Shaders Patch");
-                    Self::stat_card(&mut cols[1], "RAINFX", if self.rain_fx { "Ativo" } else { "Inativo" }, "Efeitos de chuva");
-                    Self::stat_card(&mut cols[2], "PRESETS", "—", "Biblioteca local");
+                    Self::stat_card(&mut cols[0], "WEATHERFX", if self.weather_fx { "Ativo" } else { "Inativo" }, "Módulo CSP");
+                    Self::stat_card(&mut cols[1], "RAINFX", if self.rain_fx { "Ativo" } else { "Inativo" }, "Chuva e pista molhada");
+                    Self::stat_card(&mut cols[2], "PRESETS", "—", "Biblioteca detectável");
                 });
                 ui.add_space(12.0);
                 ui.columns(2, |cols| {
                     Self::card(&mut cols[0], |ui| {
-                        ui.heading(RichText::new("Presets de clima").size(15.0));
+                        ui.heading(RichText::new("WeatherFX · biblioteca de clima").size(15.0));
                         ui.separator();
-                        for (name, detail) in [
-                            ("Clear", "Céu limpo · iluminação direta"),
-                            ("Few clouds", "Poucas nuvens"),
-                            ("Mid clear", "Nebulosidade moderada"),
-                            ("Heavy clouds", "Céu encoberto"),
-                            ("Light rain", "Chuva leve"),
-                            ("Thunderstorm", "Tempestade"),
+                        for (name, desc, tag) in [
+                            ("Clear", "Céu limpo e luz direta", "ENSOLARADO"),
+                            ("Few clouds", "Nebulosidade leve", "NUBLADO"),
+                            ("Mid clear", "Nuvens dispersas", "VARIÁVEL"),
+                            ("Overcast", "Céu encoberto", "FECHADO"),
+                            ("Light rain", "Chuva leve", "CHUVA"),
+                            ("Heavy rain", "Chuva intensa", "CHUVA"),
                         ] {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new("☁").size(18.0).color(ACCENT));
                                 ui.vertical(|ui| {
                                     ui.label(RichText::new(name).strong());
-                                    ui.label(RichText::new(detail).size(10.0).color(MUTED));
+                                    ui.label(RichText::new(desc).size(10.0).color(MUTED));
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    let _ = ui.small_button("Selecionar");
+                                    ui.label(RichText::new(tag).size(9.0).color(ACCENT));
                                 });
                             });
                             ui.separator();
                         }
+                        ui.label(RichText::new("Nomes ilustrativos; os presets reais serão lidos da pasta content/weather.").size(10.0).color(MUTED));
                     });
                     Self::card(&mut cols[1], |ui| {
-                        ui.heading(RichText::new("Integração CSP").size(15.0));
+                        ui.heading(RichText::new("Integração e condições").size(15.0));
                         ui.separator();
                         ui.checkbox(&mut self.weather_fx, "WeatherFX habilitado");
                         ui.checkbox(&mut self.rain_fx, "RainFX habilitado");
-                        ui.add_space(10.0);
-                        info_row(ui, "Custom Shaders Patch", if self.installation.as_ref().is_some_and(|a| a.has_csp) { "Detectado" } else { "Não detectado" });
-                        info_row(ui, "Pure / Sol", "Detecção pendente");
                         ui.add_space(8.0);
-                        ui.label(RichText::new("Os estados acima são controles de interface; a leitura e gravação dos arquivos CSP serão conectadas depois.").size(10.0).color(MUTED));
+                        let mut time = 13.0;
+                        let mut ambient = 22.0;
+                        let mut road = 28.0;
+                        let mut wind = 4.0;
+                        labeled_slider(ui, "Horário", time, 0.0..=24.0, " h");
+                        labeled_slider(ui, "Temperatura ambiente", ambient, 0.0..=45.0, " °C");
+                        labeled_slider(ui, "Temperatura da pista", road, 0.0..=60.0, " °C");
+                        labeled_slider(ui, "Intensidade do vento", wind, 0.0..=30.0, " km/h");
+                        ui.separator();
+                        info_row(ui, "CSP", if self.installation.as_ref().is_some_and(|a| a.has_csp) { "Detectado" } else { "Não detectado" });
+                        info_row(ui, "Pure / Sol", "Detecção pendente");
                     });
+                });
+                ui.add_space(12.0);
+                Self::card(ui, |ui| {
+                    ui.heading(RichText::new("RainFX · superfície da pista").size(15.0));
+                    ui.separator();
+                    ui.columns(3, |cols| {
+                        let mut wet = 0.0;
+                        let mut puddles = 0.0;
+                        let mut grip = 1.0;
+                        labeled_slider(&mut cols[0], "Umidade", wet, 0.0..=100.0, "%");
+                        labeled_slider(&mut cols[1], "Acúmulo de água", puddles, 0.0..=100.0, "%");
+                        labeled_slider(&mut cols[2], "Aderência", grip, 0.0..=1.0, "x");
+                    });
+                    ui.label(RichText::new("Controles demonstrativos. A gravação de presets e parâmetros CSP ainda não está conectada.").size(10.0).color(MUTED));
                 });
             }
             "Showrooms" => {
                 ui.columns(3, |cols| {
-                    for (i, name) in ["Default showroom", "Studio", "Photo studio"].iter().enumerate() {
+                    for (i, (name, desc, category)) in [
+                        ("Default showroom", "Ambiente padrão do Assetto Corsa", "ORIGINAL"),
+                        ("Studio", "Iluminação controlada para fotografia", "ESTÚDIO"),
+                        ("Photo studio", "Espaço de apresentação de veículos", "FOTOGRAFIA"),
+                    ].iter().enumerate() {
                         Self::card(&mut cols[i], |ui| {
-                            let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 105.0), egui::Sense::hover());
+                            let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 118.0), egui::Sense::hover());
                             ui.painter().rect_filled(rect, 5.0, Color32::from_rgb(43, 49, 58));
                             ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "SHOWROOM PREVIEW", FontId::proportional(10.0), MUTED);
-                            ui.add_space(7.0);
+                            ui.add_space(8.0);
                             ui.label(RichText::new(*name).strong());
-                            ui.label(RichText::new("Ambiente local").size(10.0).color(MUTED));
-                            let _ = ui.button("Visualizar");
+                            ui.label(RichText::new(*desc).size(10.0).color(MUTED));
+                            ui.label(RichText::new(*category).size(9.0).color(ACCENT));
+                            let _ = ui.button("Selecionar showroom");
                         });
                     }
+                });
+                ui.add_space(12.0);
+                ui.columns(2, |cols| {
+                    Self::card(&mut cols[0], |ui| {
+                        ui.heading(RichText::new("Pré-visualização").size(15.0));
+                        ui.separator();
+                        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 150.0), egui::Sense::hover());
+                        ui.painter().rect_filled(rect, 5.0, Color32::from_rgb(35, 40, 47));
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "3D VIEWPORT · NÃO DISPONÍVEL", FontId::proportional(10.0), MUTED);
+                    });
+                    Self::card(&mut cols[1], |ui| {
+                        ui.heading(RichText::new("Detalhes do ambiente").size(15.0));
+                        ui.separator();
+                        info_row(ui, "Showroom", "Aguardando indexação");
+                        info_row(ui, "Autor", "—");
+                        info_row(ui, "Diretório", "content/showroom");
+                        info_row(ui, "Estado", "Não selecionado");
+                        ui.add_space(8.0);
+                        ui.label(RichText::new("Os ambientes serão descobertos na pasta de showrooms da instalação.").size(10.0).color(MUTED));
+                    });
                 });
             }
             "Aplicativos" => {
                 ui.columns(3, |cols| {
-                    for (i, (name, desc, symbol)) in [
-                        ("Python apps", "Aplicativos Python instalados", "Py"),
-                        ("Lua apps", "Extensões e scripts Lua", "Lu"),
-                        ("Ferramentas", "Utilitários locais do jogo", "⚙"),
+                    for (i, (name, desc, symbol, path)) in [
+                        ("Python apps", "Apps Python executados pelo jogo", "Py", "apps/python"),
+                        ("Lua apps", "Extensões e scripts Lua", "Lu", "apps/lua"),
+                        ("Ferramentas", "Utilitários auxiliares locais", "⚙", "apps"),
                     ].iter().enumerate() {
                         Self::card(&mut cols[i], |ui| {
-                            ui.label(RichText::new(*symbol).size(25.0).strong().color(ACCENT));
-                            ui.add_space(6.0);
+                            ui.label(RichText::new(*symbol).size(27.0).strong().color(ACCENT));
+                            ui.add_space(5.0);
                             ui.label(RichText::new(*name).strong());
                             ui.label(RichText::new(*desc).size(10.0).color(MUTED));
-                            ui.add_space(10.0);
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(*path).size(9.0).monospace().color(MUTED));
                             let _ = ui.button("Abrir biblioteca");
                         });
                     }
                 });
                 ui.add_space(12.0);
-                Self::card(ui, |ui| {
-                    ui.heading(RichText::new("Aplicativos locais").size(15.0));
-                    ui.separator();
-                    ui.label(RichText::new("Os aplicativos encontrados na pasta apps serão listados nesta área.").size(11.0).color(MUTED));
+                ui.columns(2, |cols| {
+                    Self::card(&mut cols[0], |ui| {
+                        ui.heading(RichText::new("Aplicativos detectados").size(15.0));
+                        ui.separator();
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(16.0);
+                            ui.label(RichText::new("▧").size(32.0).color(ACCENT));
+                            ui.label(RichText::new("Aguardando indexação").strong());
+                            ui.label(RichText::new("Os apps encontrados na instalação serão listados aqui.").size(10.0).color(MUTED));
+                            ui.add_space(16.0);
+                        });
+                    });
+                    Self::card(&mut cols[1], |ui| {
+                        ui.heading(RichText::new("Compatibilidade").size(15.0));
+                        ui.separator();
+                        info_row(ui, "Python apps", "Requer suporte do Assetto Corsa");
+                        info_row(ui, "Lua apps", "Requer CSP para extensões compatíveis");
+                        info_row(ui, "Execução externa", "Desativada");
+                        ui.add_space(8.0);
+                        ui.label(RichText::new("O launcher não executará scripts ou binários desconhecidos automaticamente.").size(10.0).color(MUTED));
+                    });
                 });
             }
             "Downloads" => {
