@@ -230,6 +230,8 @@ struct QuickDrivePreset {
     aggression: f32,
     density: f32,
     weather: String,
+    #[serde(default)]
+    random_weather: bool,
     track_state: String,
     #[serde(default = "default_track_session_start")]
     track_session_start: Option<f32>,
@@ -290,7 +292,7 @@ pub struct GcLauncherApp {
     drive_custom_road_temperature: bool, drive_wind_speed: f32, drive_wind_speed_min: f32,
     drive_wind_speed_max: f32, drive_random_wind_speed: bool, drive_wind_direction: f32,
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
-    drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
+    drive_aggression: f32, drive_density: f32, drive_weather: String, drive_random_weather: bool, drive_track_state: String,
     drive_track_session_start: f32, drive_track_session_transfer: f32,
     drive_track_randomness: f32, drive_track_lap_gain: f32,
     drive_laps: u32, drive_session_duration: f32, drive_weekend_practice_duration: f32,
@@ -408,6 +410,7 @@ impl GcLauncherApp {
             drive_random_position: saved_bool("gc.drive_random_position", false),
             drive_opponents_grid,
             drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "3_clear".into()),
+            drive_random_weather: saved_bool("gc.drive_random_weather", false),
             drive_track_state,
             drive_track_session_start: saved_f32("gc.drive_track_session_start", track_start_default as f32).clamp(0.0, 100.0),
             drive_track_session_transfer: saved_f32("gc.drive_track_session_transfer", track_transfer_default as f32).clamp(0.0, 100.0),
@@ -1044,7 +1047,10 @@ impl GcLauncherApp {
             wind_direction: self.drive_wind_direction,
             ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
             position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
-            weather: self.drive_weather.clone(), track_state: self.drive_track_state.clone(),
+            weather: if self.drive_random_weather && !self.weather_options.is_empty() {
+                self.weather_options[seed % self.weather_options.len()].clone()
+            } else { self.drive_weather.clone() }, random_weather: self.drive_random_weather,
+            track_state: self.drive_track_state.clone(),
             track_session_start: Some(self.drive_track_session_start),
             track_session_transfer: Some(self.drive_track_session_transfer),
             track_randomness: Some(self.drive_track_randomness),
@@ -1123,6 +1129,7 @@ impl GcLauncherApp {
         self.drive_aggression_min = preset.aggression_min.clamp(0.0, self.drive_aggression);
         self.drive_density = preset.density.clamp(0.0, 100.0);
         self.drive_weather = preset.weather.clone();
+        self.drive_random_weather = preset.random_weather;
         self.drive_track_state = preset.track_state.clone();
         let (_, start_default, transfer_default, randomness_default, lap_gain_default) =
             quick_drive::track_properties(&preset.track_state);
@@ -1536,14 +1543,17 @@ impl GcLauncherApp {
                     });
                     columns[1].vertical(|ui| {
                         ui.label(RichText::new("WEATHER").size(9.0).strong().color(MUTED));
-                        egui::ComboBox::from_id_source("qd_weather")
-                            .selected_text(weather_label(&self.drive_weather))
-                            .width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                for value in &weather_options {
-                                    ui.selectable_value(&mut self.drive_weather, value.clone(), weather_label(value));
-                                }
-                            });
+                        ui.add_enabled_ui(!self.drive_random_weather, |ui| {
+                            egui::ComboBox::from_id_source("qd_weather")
+                                .selected_text(if self.drive_random_weather { "Random weather" } else { weather_label(&self.drive_weather) })
+                                .width(ui.available_width())
+                                .show_ui(ui, |ui| {
+                                    for value in &weather_options {
+                                        ui.selectable_value(&mut self.drive_weather, value.clone(), weather_label(value));
+                                    }
+                                });
+                        });
+                        ui.checkbox(&mut self.drive_random_weather, "Random weather");
                         ui.add_space(12.0);
                         ui.label(RichText::new("WIND SPEED").size(9.0).strong().color(MUTED));
                         ui.checkbox(&mut self.drive_random_wind_speed, "Random wind speed");
@@ -2710,6 +2720,7 @@ impl eframe::App for GcLauncherApp {
             storage.set_string("gc.drive_opponents_grid", value);
         }
         storage.set_string("gc.drive_weather", self.drive_weather.clone());
+        storage.set_string("gc.drive_random_weather", self.drive_random_weather.to_string());
         storage.set_string("gc.drive_track_state", self.drive_track_state.clone());
         storage.set_string("gc.drive_track_session_start", self.drive_track_session_start.to_string());
         storage.set_string("gc.drive_track_session_transfer", self.drive_track_session_transfer.to_string());
@@ -2998,6 +3009,7 @@ mod quick_drive_tests {
         assert!(preset.wind_speed_max.is_none());
         assert!(!preset.random_wind_speed);
         assert!(!preset.random_temperature);
+        assert!(!preset.random_weather);
         assert!(!preset.custom_road_temperature);
         assert!(preset.road_temperature.is_none());
     }
