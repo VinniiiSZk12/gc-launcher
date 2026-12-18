@@ -19,6 +19,9 @@ enum SettingsPage { General, Assetto, Controls, Video, Audio, Csp, Content, Deve
 fn default_race_laps() -> u32 { 5 }
 fn default_session_duration() -> f32 { 20.0 }
 fn default_ai_level() -> f32 { 90.0 }
+fn default_ai_level_min() -> f32 { 85.0 }
+fn default_aggression_min() -> f32 { 0.0 }
+fn default_jump_start_penalty() -> String { "Disabled".into() }
 fn default_ghost_advantage() -> f32 { 0.5 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
@@ -35,6 +38,12 @@ struct QuickDrivePreset {
     session_duration: f32,
     #[serde(default = "default_ai_level")]
     ai_level: f32,
+    #[serde(default = "default_ai_level_min")]
+    ai_level_min: f32,
+    #[serde(default = "default_aggression_min")]
+    aggression_min: f32,
+    #[serde(default = "default_jump_start_penalty")]
+    jump_start_penalty: String,
     #[serde(default)]
     ghost_car: bool,
     #[serde(default)]
@@ -81,7 +90,8 @@ pub struct GcLauncherApp {
     drive_time: f32, drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
-    drive_laps: u32, drive_session_duration: f32, drive_ai_level: f32,
+    drive_laps: u32, drive_session_duration: f32, drive_ai_level: f32, drive_ai_level_min: f32,
+    drive_aggression_min: f32, drive_jump_start_penalty: String,
     drive_ghost_car: bool, drive_do_not_record_ghost: bool, drive_ghost_advantage: f32,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
@@ -134,6 +144,9 @@ impl GcLauncherApp {
             drive_laps: saved_value("gc.drive_laps").and_then(|value| value.parse::<u32>().ok()).unwrap_or(5).clamp(1, 100),
             drive_session_duration: saved_f32("gc.drive_session_duration", 20.0).clamp(1.0, 180.0),
             drive_ai_level: saved_f32("gc.drive_ai_level", 90.0).clamp(0.0, 100.0),
+            drive_ai_level_min: saved_f32("gc.drive_ai_level_min", 85.0).clamp(0.0, 100.0),
+            drive_aggression_min: saved_f32("gc.drive_aggression_min", 0.0).clamp(0.0, 100.0),
+            drive_jump_start_penalty: saved_value("gc.drive_jump_start_penalty").unwrap_or_else(default_jump_start_penalty),
             drive_ghost_car: saved_bool("gc.drive_ghost_car", false),
             drive_do_not_record_ghost: saved_bool("gc.drive_do_not_record_ghost", false),
             drive_ghost_advantage: saved_f32("gc.drive_ghost_advantage", 0.5).clamp(0.0, 5.0),
@@ -726,7 +739,9 @@ impl GcLauncherApp {
             selected_track: self.selected_track.clone(),
             selected_layout: self.selected_layout.clone(),
             session: self.session, laps: self.drive_laps, session_duration: self.drive_session_duration,
-            ai_level: self.drive_ai_level, ghost_car: self.drive_ghost_car,
+            ai_level: self.drive_ai_level, ai_level_min: self.drive_ai_level_min,
+            aggression_min: self.drive_aggression_min, jump_start_penalty: self.drive_jump_start_penalty.clone(),
+            ghost_car: self.drive_ghost_car,
             do_not_record_ghost: self.drive_do_not_record_ghost, ghost_advantage: self.drive_ghost_advantage,
             time: self.drive_time, temperature: self.drive_temperature,
             wind_speed: self.drive_wind_speed, wind_direction: self.drive_wind_direction,
@@ -750,6 +765,9 @@ impl GcLauncherApp {
         self.drive_laps = preset.laps.clamp(1, 100);
         self.drive_session_duration = preset.session_duration.clamp(1.0, 180.0);
         self.drive_ai_level = preset.ai_level.clamp(0.0, 100.0);
+        self.drive_ai_level_min = preset.ai_level_min.clamp(0.0, self.drive_ai_level);
+        self.drive_aggression_min = preset.aggression_min.clamp(0.0, self.drive_aggression);
+        self.drive_jump_start_penalty = preset.jump_start_penalty.clone();
         self.drive_ghost_car = preset.ghost_car;
         self.drive_do_not_record_ghost = preset.do_not_record_ghost;
         self.drive_ghost_advantage = preset.ghost_advantage.clamp(0.0, 5.0);
@@ -982,8 +1000,21 @@ impl GcLauncherApp {
                                 ui.add(egui::Slider::new(&mut self.drive_position, 1.0..=30.0).show_value(true));
                                 ui.label(RichText::new("RACE LAPS").size(9.0).strong().color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.drive_laps, 1..=100).show_value(true).suffix(" laps"));
-                                ui.label(RichText::new("AI STRENGTH").size(9.0).strong().color(MUTED));
-                                ui.add(egui::Slider::new(&mut self.drive_ai_level, 0.0..=100.0).show_value(true).suffix("%"));
+                                ui.label(RichText::new("AI STRENGTH RANGE").size(9.0).strong().color(MUTED));
+                                let ai_max = self.drive_ai_level;
+                                ui.add(egui::Slider::new(&mut self.drive_ai_level_min, 0.0..=ai_max).show_value(true).text("Min"));
+                                let ai_min = self.drive_ai_level_min;
+                                ui.add(egui::Slider::new(&mut self.drive_ai_level, ai_min..=100.0).show_value(true).text("Max"));
+                                ui.checkbox(&mut self.drive_penalties, "Penalties");
+                                ui.label(RichText::new("JUMP START PENALTY").size(9.0).strong().color(MUTED));
+                                egui::ComboBox::from_id_source("qd_jump_start_penalty")
+                                    .selected_text(&self.drive_jump_start_penalty)
+                                    .width(ui.available_width())
+                                    .show_ui(ui, |ui| {
+                                        for value in ["Disabled", "Pits", "Drive-through"] {
+                                            ui.selectable_value(&mut self.drive_jump_start_penalty, value.to_owned(), value);
+                                        }
+                                    });
                             }
                             3 => {
                                 ui.checkbox(&mut self.drive_ghost_car, "Ghost car");
@@ -1014,8 +1045,11 @@ impl GcLauncherApp {
                         ui.add(egui::Slider::new(&mut self.drive_restrictor, 0.0..=100.0).show_value(true).suffix("%"));
                         ui.add_space(8.0);
                         if self.session == 2 {
-                            ui.label(RichText::new("AGGRESSION").size(9.0).strong().color(MUTED));
-                            ui.add(egui::Slider::new(&mut self.drive_aggression, 0.0..=100.0).show_value(true).suffix("%"));
+                            ui.label(RichText::new("AI AGGRESSION RANGE").size(9.0).strong().color(MUTED));
+                            let aggression_max = self.drive_aggression;
+                            ui.add(egui::Slider::new(&mut self.drive_aggression_min, 0.0..=aggression_max).show_value(true).text("Min"));
+                            let aggression_min = self.drive_aggression_min;
+                            ui.add(egui::Slider::new(&mut self.drive_aggression, aggression_min..=100.0).show_value(true).text("Max"));
                         }
                     });
                 });
@@ -1685,6 +1719,9 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_laps", self.drive_laps.to_string());
         storage.set_string("gc.drive_session_duration", self.drive_session_duration.to_string());
         storage.set_string("gc.drive_ai_level", self.drive_ai_level.to_string());
+        storage.set_string("gc.drive_ai_level_min", self.drive_ai_level_min.to_string());
+        storage.set_string("gc.drive_aggression_min", self.drive_aggression_min.to_string());
+        storage.set_string("gc.drive_jump_start_penalty", self.drive_jump_start_penalty.clone());
         storage.set_string("gc.drive_ghost_car", self.drive_ghost_car.to_string());
         storage.set_string("gc.drive_do_not_record_ghost", self.drive_do_not_record_ghost.to_string());
         storage.set_string("gc.drive_ghost_advantage", self.drive_ghost_advantage.to_string());
