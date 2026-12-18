@@ -1725,7 +1725,7 @@ impl GcLauncherApp {
                 ui.checkbox(&mut self.drive_auto_shifter, "Auto shifter");
                 ui.checkbox(&mut self.drive_slipstream, "Slipstream");
                 ui.label(RichText::new("STABILITY CONTROL").size(8.0).color(MUTED));
-                ui.add(egui::Slider::new(&mut self.drive_stability_control, 0.0..=100.0).show_value(true).suffix("%"));
+                ui.add(egui::Slider::new(&mut self.drive_stability_control, 0.0..=100.0).step_by(1.0).show_value(true).suffix("%"));
                 ui.checkbox(&mut self.tyre_wear, "Tyre wear");
                 ui.checkbox(&mut self.fuel, "Fuel consumption");
                 ui.checkbox(&mut self.damage, "Mechanical damage");
