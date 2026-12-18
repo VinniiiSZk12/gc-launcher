@@ -254,6 +254,36 @@ pub fn write_race_ini_for_profile(profile: &std::path::Path, config: &SessionCon
     Ok((target.clone(), RaceIniRestore { target, backup, generated_marker }))
 }
 
+pub fn race_ini_restore_available(profile: &std::path::Path) -> bool {
+    let directory = profile.join("Documents").join("Assetto Corsa").join("cfg");
+    directory.join("race.ini.gc-backup").is_file() || directory.join("race.ini.gc-generated").is_file()
+}
+
+pub fn restore_race_ini_for_profile(profile: &std::path::Path) -> Result<(), String> {
+    let directory = profile.join("Documents").join("Assetto Corsa").join("cfg");
+    RaceIniRestore {
+        target: directory.join("race.ini"),
+        backup: directory.join("race.ini.gc-backup"),
+        generated_marker: directory.join("race.ini.gc-generated"),
+    }.restore()
+}
+
+pub fn restore_previous_race_ini() -> Result<(), String> {
+    let profile = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .ok_or_else(|| "O perfil do usuário do Wine/Windows não foi localizado.".to_owned())?;
+    restore_race_ini_for_profile(&profile)
+}
+
+pub fn previous_race_ini_available() -> bool {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .map(|profile| race_ini_restore_available(&profile))
+        .unwrap_or(false)
+}
+
 pub fn write_race_ini(config: &SessionConfig) -> Result<(std::path::PathBuf, RaceIniRestore), String> {
     let profile = std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
