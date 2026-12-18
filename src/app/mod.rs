@@ -38,6 +38,7 @@ fn default_wind_speed_max() -> Option<f32> { None }
 fn default_road_temperature() -> Option<f32> { None }
 fn default_abs_mode() -> Option<u8> { None }
 fn default_traction_control_mode() -> Option<u8> { None }
+fn default_damage_multiplier() -> Option<f32> { None }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
 fn controls_preset_label(value: &str) -> String {
@@ -256,6 +257,8 @@ struct QuickDrivePreset {
     fuel: bool,
     tyre_wear: bool,
     damage: bool,
+    #[serde(default = "default_damage_multiplier")]
+    damage_multiplier: Option<f32>,
     tyre_blankets: bool,
     specific_controls: bool,
     custom_data: bool,
@@ -292,7 +295,7 @@ pub struct GcLauncherApp {
     drive_abs_mode: u8, drive_tc_mode: u8, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     drive_ideal_line: bool, drive_auto_blip: bool, drive_stability_control: f32,
     drive_auto_brake: bool, drive_auto_shifter: bool, drive_slipstream: bool,
-    damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
+    damage: bool, drive_damage_multiplier: f32, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
     ui_scale: f32, status_message: String,
     drive_time: f32, drive_random_time: bool, drive_time_multiplier: f32,
     drive_temperature: f32, drive_random_temperature: bool, drive_road_temperature: f32,
@@ -387,6 +390,7 @@ impl GcLauncherApp {
                 .unwrap_or(if saved_bool("gc.enable_tc", false) { 1 } else { 0 }).min(2),
             auto_clutch: saved_bool("gc.auto_clutch", false), fuel: saved_bool("gc.fuel", true),
             tyre_wear: saved_bool("gc.tyre_wear", true), damage: saved_bool("gc.damage", true),
+            drive_damage_multiplier: saved_f32("gc.drive_damage_multiplier", 100.0).clamp(0.0, 1000.0),
             drive_ideal_line: saved_bool("gc.drive_ideal_line", false),
             drive_auto_blip: saved_bool("gc.drive_auto_blip", false),
             drive_stability_control: saved_f32("gc.drive_stability_control", 0.0).clamp(0.0, 100.0),
@@ -1077,6 +1081,7 @@ impl GcLauncherApp {
             abs_mode: Some(self.drive_abs_mode), traction_control_mode: Some(self.drive_tc_mode),
             auto_clutch: self.auto_clutch,
             fuel: self.fuel, tyre_wear: self.tyre_wear, damage: self.damage,
+            damage_multiplier: Some(self.drive_damage_multiplier),
             tyre_blankets: self.drive_tyre_blankets, specific_controls: self.drive_specific_controls,
             custom_data: self.drive_use_custom_data, extended_physics: self.drive_extended_physics,
             controls_preset: self.drive_controls_preset.clone(),
@@ -1168,6 +1173,7 @@ impl GcLauncherApp {
         self.fuel = preset.fuel;
         self.tyre_wear = preset.tyre_wear;
         self.damage = preset.damage;
+        self.drive_damage_multiplier = preset.damage_multiplier.unwrap_or(if preset.damage { 100.0 } else { 0.0 }).clamp(0.0, 1000.0);
         self.drive_tyre_blankets = preset.tyre_blankets;
         self.drive_specific_controls = preset.specific_controls;
         self.drive_use_custom_data = preset.custom_data;
@@ -1323,6 +1329,7 @@ impl GcLauncherApp {
             fuel: self.fuel,
             tyre_wear: self.tyre_wear,
             damage: self.damage,
+            damage_multiplier: self.drive_damage_multiplier,
             tyre_blankets: self.drive_tyre_blankets,
             use_unpacked_data: self.drive_use_custom_data,
             controls_preset: if self.drive_specific_controls { self.drive_controls_preset.clone() } else { String::new() },
@@ -1722,6 +1729,7 @@ impl GcLauncherApp {
                                 self.fuel = true;
                                 self.tyre_wear = true;
                                 self.damage = true;
+                                self.drive_damage_multiplier = 100.0;
                                 self.drive_tyre_blankets = false;
                                 ui.close_menu();
                             }
@@ -1760,7 +1768,13 @@ impl GcLauncherApp {
                 ui.add(egui::Slider::new(&mut self.drive_stability_control, 0.0..=100.0).step_by(1.0).show_value(true).suffix("%"));
                 ui.checkbox(&mut self.tyre_wear, "Tyre wear");
                 ui.checkbox(&mut self.fuel, "Fuel consumption");
-                ui.checkbox(&mut self.damage, "Mechanical damage");
+                ui.horizontal(|ui| {
+                    ui.checkbox(&mut self.damage, "Mechanical damage");
+                    ui.menu_button("⋯", |ui| {
+                        ui.label("DAMAGE MULTIPLIER");
+                        ui.add(egui::Slider::new(&mut self.drive_damage_multiplier, 0.0..=1000.0).show_value(true).suffix("%"));
+                    });
+                });
                 ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
                 });
             });
@@ -2831,6 +2845,7 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.fuel", self.fuel.to_string());
         storage.set_string("gc.tyre_wear", self.tyre_wear.to_string());
         storage.set_string("gc.damage", self.damage.to_string());
+        storage.set_string("gc.drive_damage_multiplier", self.drive_damage_multiplier.to_string());
         storage.set_string("gc.weather_fx", self.weather_fx.to_string());
         storage.set_string("gc.rain_fx", self.rain_fx.to_string());
     }
@@ -3098,6 +3113,7 @@ mod quick_drive_tests {
         assert!(preset.traction_control_mode.is_none());
         assert!(!preset.custom_road_temperature);
         assert!(preset.road_temperature.is_none());
+        assert!(preset.damage_multiplier.is_none());
     }
     
     #[test]
