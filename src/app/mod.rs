@@ -1047,9 +1047,7 @@ impl GcLauncherApp {
             wind_direction: self.drive_wind_direction,
             ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
             position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
-            weather: if self.drive_random_weather && !self.weather_options.is_empty() {
-                self.weather_options[seed % self.weather_options.len()].clone()
-            } else { self.drive_weather.clone() }, random_weather: self.drive_random_weather,
+            weather: self.drive_weather.clone(), random_weather: self.drive_random_weather,
             track_state: self.drive_track_state.clone(),
             track_session_start: Some(self.drive_track_session_start),
             track_session_transfer: Some(self.drive_track_session_transfer),
@@ -1283,7 +1281,9 @@ impl GcLauncherApp {
             wind_speed_min: if self.drive_random_wind_speed { self.drive_wind_speed_min } else { self.drive_wind_speed },
             wind_speed_max: if self.drive_random_wind_speed { self.drive_wind_speed_max } else { self.drive_wind_speed },
             wind_direction: self.drive_wind_direction,
-            weather: self.drive_weather.clone(),
+            weather: if self.drive_random_weather && !self.weather_options.is_empty() {
+                self.weather_options[seed % self.weather_options.len()].clone()
+            } else { self.drive_weather.clone() },
             track_state: self.drive_track_state.clone(),
             track_session_start: self.drive_track_session_start,
             track_session_transfer: self.drive_track_session_transfer,
