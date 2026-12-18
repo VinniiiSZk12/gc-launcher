@@ -851,8 +851,11 @@ impl GcLauncherApp {
         self.drive_manual_grid = preset.manual_grid;
         self.drive_random_position = preset.random_starting_position;
         self.drive_opponents_grid = preset.opponents_grid.iter().take(29).cloned().map(|mut opponent| {
-            if !self.cars_cache.iter().any(|car| car.id == opponent.car_id) {
+            if !self.cars_cache.iter().any(|car| car.id == opponent.car_id && car.enabled) {
                 opponent.car_id = self.selected_car.clone();
+                opponent.skin_id.clear();
+                opponent.setup_id.clear();
+                opponent.random_skin = true;
             }
             opponent.ai_level = opponent.ai_level.clamp(0.0, 100.0);
             opponent.aggression = opponent.aggression.clamp(0.0, 100.0);
@@ -920,7 +923,9 @@ impl GcLauncherApp {
         if matches!(self.session, 0 | 1 | 2 | 4 | 8) {
             if self.drive_manual_grid {
                 for (index, saved) in self.drive_opponents_grid.iter().take(29).enumerate() {
-                    let selected = self.cars_cache.iter().find(|entry| entry.id == saved.car_id && entry.enabled).unwrap_or(car);
+                    let selected = self.cars_cache.iter()
+                        .find(|entry| entry.id == saved.car_id && entry.enabled)
+                        .ok_or_else(|| format!("O adversário {} usa um carro ausente ou desativado. Selecione outro carro no grid.", index + 1))?;
                     let selected_skin = if saved.random_skin || !selected.variants.iter().any(|value| value == &saved.skin_id) {
                         selected.variants.get((index + seed) % selected.variants.len().max(1)).cloned().unwrap_or_else(|| "default".into())
                     } else {
@@ -1492,7 +1497,7 @@ impl GcLauncherApp {
                                         .selected_text(if current_car_name.is_empty() { "Select car" } else { &current_car_name })
                                         .show_ui(ui, |ui| {
                                             for car in &car_options {
-                                                if ui.selectable_value(&mut opponent.car_id, car.id.clone(), &car.name).changed() {
+                                                if car.enabled && ui.selectable_value(&mut opponent.car_id, car.id.clone(), &car.name).changed() {
                                                     opponent.skin_id.clear();
                                                     opponent.setup_id.clear();
                                                     opponent.random_skin = true;
