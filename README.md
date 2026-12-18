@@ -4,14 +4,31 @@ Launcher independente para Assetto Corsa, desenvolvido em Rust com foco em execu
 
 ## Estado atual
 
-Esta é a fundação do projeto, não uma versão funcional completa do Content Manager.
+O projeto está em desenvolvimento e ainda não oferece paridade funcional com o Content Manager.
 
-- Interface inicial em egui.
-- Detecção automática da instalação pela pasta do próprio executável ou pela pasta pai.
-- Contagem inicial de carros e pistas.
-- Detecção preliminar de CSP.
+### Implementado
+
+- Interface principal em egui, com navegação, painel inicial, bibliotecas, Quick Drive, configurações e áreas de conteúdo.
+- Detecção automática da instalação pela pasta do executável ou por uma pasta pai.
+- Scanner local de carros e pistas, incluindo identificadores, metadados básicos, estado ativado/desativado, skins e layouts.
+- Pesquisa, filtros, ordenação e favoritos nas bibliotecas.
+- Painéis de detalhes alimentados pelo scanner local.
+- Seletores do Quick Drive conectados aos carros, skins, pistas e layouts encontrados.
+- Persistência local de favoritos, seleções e modo de sessão.
+- Detecção preliminar do Custom Shaders Patch e leitura da versão no manifesto.
 - Log local ao lado do executável.
-- Build automatizado para Windows x64 via GitHub Actions.
+- Build automatizado Windows x64 e testes unitários no GitHub Actions.
+
+### Ainda não implementado
+
+- Criação e inicialização real de sessões do Assetto Corsa.
+- Gravação de race.ini, assists.ini, video.ini e demais arquivos de configuração.
+- Leitura e gravação dinâmica das configurações INI do CSP.
+- Instalador transacional de mods, downloads e gerenciamento de conflitos.
+- Bibliotecas completas de clima, showrooms e aplicativos.
+- Pré-visualizações de carros e mapas de pistas, setups e especificações técnicas completas.
+
+Os controles que ainda não possuem integração com arquivos do jogo são apresentados como demonstrativos ou indisponíveis. A interface não deve ser interpretada como indicação de que essas operações já funcionam.
 
 ## Como obter o executável
 
@@ -26,7 +43,7 @@ O artefato fica disponível por 14 dias após cada execução.
 
 Coloque `gc-launcher.exe` na pasta principal do Assetto Corsa, junto de `acs.exe`, e execute-o pelo ambiente desejado.
 
-O projeto ainda está em desenvolvimento. A detecção e a interface iniciais não significam que recursos de gerenciamento de conteúdo, instalação de mods ou configuração de corridas já estejam implementados.
+O scanner faz a leitura local ao iniciar e novamente quando a opção de atualizar é acionada. Favoritos e seleções são mantidos no armazenamento local do eframe.
 
 ## Desenvolvimento local
 
@@ -34,6 +51,7 @@ Requer Rust estável instalado:
 
 ```powershell
 cargo fmt --all -- --check
+cargo test
 cargo check
 cargo build --release
 ```
