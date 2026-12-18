@@ -1503,8 +1503,8 @@ impl GcLauncherApp {
                     self.start_quick_drive();
                 }
                 if ui.add_enabled(self.running_game.is_none() && quick_drive::previous_race_ini_available(),
-                    egui::Button::new("Restore race.ini").min_size(Vec2::new(116.0, 31.0)))
-                    .on_hover_text("Restaurar a configuração anterior do Assetto Corsa após fechar o jogo").clicked() {
+                    egui::Button::new("Restore configs").min_size(Vec2::new(116.0, 31.0)))
+                    .on_hover_text("Restaurar race.ini e assists.ini originais após fechar o jogo").clicked() {
                     self.status_message = match quick_drive::restore_previous_race_ini() {
                         Ok(()) => "Configuração anterior do Assetto Corsa restaurada.".into(),
                         Err(error) => error,
