@@ -444,14 +444,87 @@ impl GcLauncherApp {
                         labeled_slider(ui,"Volume geral",80.0,0.0..=100.0,"%");labeled_slider(ui,"Motor",85.0,0.0..=100.0,"%");labeled_slider(ui,"Pneus",75.0,0.0..=100.0,"%");labeled_slider(ui,"Ambiente",70.0,0.0..=100.0,"%");labeled_slider(ui,"Interface",65.0,0.0..=100.0,"%");
                         ui.separator();let mut output="Padrão do sistema";egui::ComboBox::from_label("Saída de áudio").selected_text(output).show_ui(ui,|ui|{for v in ["Padrão do sistema","Alto-falantes","Fones de ouvido"]{ui.selectable_value(&mut output,v,v);}});
                     }
-                    SettingsPage::Csp=>{
-                        ui.horizontal(|ui|{ui.label(RichText::new("CUSTOM SHADERS PATCH").strong());ui.with_layout(Layout::right_to_left(Align::Center),|ui|{ui.label(RichText::new(if self.installation.as_ref().is_some_and(|a|a.has_csp){"DETECTADO"}else{"NÃO DETECTADO"}).size(9.0).color(if self.installation.as_ref().is_some_and(|a|a.has_csp){GREEN}else{MUTED}));});});
-                        ui.separator();ui.label(RichText::new("MÓDULOS PRINCIPAIS").size(9.0).strong().color(ACCENT));
-                        ui.checkbox(&mut self.weather_fx,"WeatherFX — clima dinâmico");ui.checkbox(&mut self.rain_fx,"RainFX — chuva e pista molhada");
-                        for (name,desc) in [("Lighting FX","Iluminação e luzes"),("Particles FX","Partículas e efeitos"),("New AI behavior","Comportamento de IA"),("Neural / Extra FX","Recursos gráficos adicionais")]{
-                            ui.horizontal(|ui|{ui.vertical(|ui|{ui.label(RichText::new(name).strong());ui.label(RichText::new(desc).size(10.0).color(MUTED));});ui.with_layout(Layout::right_to_left(Align::Center),|ui|{let _=ui.button("Abrir");});});ui.separator();
-                        }
-                        ui.label(RichText::new("A lista real será montada dinamicamente a partir de extension/config e do manifesto CSP.").size(10.0).color(MUTED));
+                    SettingsPage::Csp => {
+                        let detected = self.installation.as_ref().is_some_and(|a| a.has_csp);
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.label(RichText::new("CUSTOM SHADERS PATCH").size(10.0).strong().color(ACCENT));
+                                ui.heading(RichText::new("Configuração do CSP").size(18.0));
+                                ui.label(RichText::new("Módulos, efeitos e parâmetros da extensão gráfica").size(10.0).color(MUTED));
+                            });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(RichText::new(if detected { "● INSTALADO" } else { "○ NÃO DETECTADO" }).size(10.0).strong().color(if detected { GREEN } else { MUTED }));
+                            });
+                        });
+                        ui.separator();
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.label(RichText::new("CATEGORIAS").size(9.0).strong().color(MUTED));
+                                for (i, (name, desc)) in [
+                                    ("General Patch Settings", "Opções gerais e compatibilidade"),
+                                    ("Graphics Adjustments", "Iluminação, sombras e reflexos"),
+                                    ("Weather FX", "Clima dinâmico e transições"),
+                                    ("Rain FX", "Chuva, água e spray"),
+                                    ("Track Adjustments", "Pista, materiais e superfícies"),
+                                    ("Car Instruments", "Painéis e instrumentos"),
+                                    ("New AI Behavior", "Comportamento de inteligência artificial"),
+                                    ("GUI", "Interface e elementos visuais"),
+                                    ("Extra FX", "Efeitos gráficos adicionais"),
+                                ].iter().enumerate() {
+                                    let selected = self.content_tab == i;
+                                    if ui.selectable_label(selected, RichText::new(*name).strong().size(11.0)).clicked() {
+                                        self.content_tab = i;
+                                    }
+                                    ui.label(RichText::new(*desc).size(9.0).color(MUTED));
+                                    ui.add_space(4.0);
+                                }
+                            });
+                            Self::card(&mut cols[1], |ui| {
+                                let names = ["General Patch Settings","Graphics Adjustments","Weather FX","Rain FX","Track Adjustments","Car Instruments","New AI Behavior","GUI","Extra FX"];
+                                let selected = names[self.content_tab.min(names.len()-1)];
+                                ui.heading(RichText::new(selected).size(15.0));
+                                ui.separator();
+                                match self.content_tab {
+                                    2 => {
+                                        ui.checkbox(&mut self.weather_fx, "Enable WeatherFX");
+                                        let mut transitions = true;
+                                        let mut clouds = true;
+                                        ui.checkbox(&mut transitions, "Smooth weather transitions");
+                                        ui.checkbox(&mut clouds, "Cloud shadows");
+                                    }
+                                    3 => {
+                                        ui.checkbox(&mut self.rain_fx, "Enable RainFX");
+                                        let mut spray = true;
+                                        let mut puddles = true;
+                                        ui.checkbox(&mut spray, "Water spray");
+                                        ui.checkbox(&mut puddles, "Dynamic puddles");
+                                    }
+                                    1 | 8 => {
+                                        let mut reflections = true;
+                                        let mut particles = true;
+                                        ui.checkbox(&mut reflections, "Enhanced reflections");
+                                        ui.checkbox(&mut particles, "Advanced particles");
+                                        labeled_slider(ui, "Qualidade de iluminação", 3.0, 0.0..=5.0, "/5");
+                                    }
+                                    6 => {
+                                        let mut ai = true;
+                                        ui.checkbox(&mut ai, "Enable extended AI behavior");
+                                        labeled_slider(ui, "Agressividade da IA", 50.0, 0.0..=100.0, "%");
+                                    }
+                                    _ => {
+                                        ui.label(RichText::new("Opções desta categoria serão carregadas do manifesto e dos arquivos INI do CSP.").size(10.0).color(MUTED));
+                                        info_row(ui, "Arquivo de configuração", "A identificar");
+                                    }
+                                }
+                                ui.add_space(10.0);
+                                ui.separator();
+                                info_row(ui, "Estado da extensão", if detected { "Instalada" } else { "Não detectada" });
+                                info_row(ui, "Manifesto", "extension/config/data_manifest.ini");
+                                info_row(ui, "Preferências", "Documents/Assetto Corsa/cfg/extension");
+                            });
+                        });
+                        ui.add_space(8.0);
+                        ui.label(RichText::new("Painel demonstrativo: a leitura dinâmica dos INI, a validação de opções por versão e a gravação segura ainda serão implementadas.").size(10.0).color(MUTED));
                     }
                     SettingsPage::Content=>{
                         ui.label(RichText::new("BIBLIOTECAS").size(9.0).strong().color(ACCENT));
