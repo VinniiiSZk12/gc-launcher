@@ -19,7 +19,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
-    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, library_detail_tab: usize,
+    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, library_detail_tab: usize, library_sort: usize,
     search: String, selected_car: String, selected_track: String, selected_layout: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
@@ -36,7 +36,7 @@ impl GcLauncherApp {
         };
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, library_detail_tab: 0, search: String::new(),
+            drive_tab: DriveTab::Car, content_tab: 0, library_detail_tab: 0, library_sort: 0, search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
@@ -281,9 +281,15 @@ impl GcLauncherApp {
             ui.horizontal(|ui| {
                 ui.add_sized([ui.available_width().min(330.0), 30.0], egui::TextEdit::singleline(&mut self.search).hint_text(if cars { "Pesquisar carros, marcas ou IDs..." } else { "Pesquisar pistas, países ou layouts..." }));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let _ = ui.button("☷  Ordenar");
-                    let _ = ui.button("⚙  Filtros");
                     let _ = ui.button("↻");
+                    egui::ComboBox::from_id_source(if cars { "cars_sort" } else { "tracks_sort" })
+                        .selected_text(["Nome", "Identificador", "Categoria"][self.library_sort.min(2)])
+                        .width(125.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.library_sort, 0, "Nome");
+                            ui.selectable_value(&mut self.library_sort, 1, "Identificador");
+                            ui.selectable_value(&mut self.library_sort, 2, "Categoria");
+                        });
                 });
             });
         });
@@ -295,8 +301,6 @@ impl GcLauncherApp {
         });
         ui.add_space(12.0);
         let count = self.installation.as_ref().map(|a| if cars { a.car_count } else { a.track_count }).unwrap_or(0);
-        ui.label(RichText::new(format!("{count} itens encontrados  ·  Visualização em cartões")).size(11.0).color(MUTED));
-        ui.add_space(8.0);
         let examples: [(&str, &str, &str); 6] = if cars { [
             ("Ferrari SF-15T", "Ferrari · 2015", "ks_ferrari_sf15t"), ("Mercedes-AMG GT3", "Mercedes-Benz · GT3", "ks_mercedes_amg_gt3"),
             ("McLaren 720S", "McLaren · Road", "mclaren_720s"), ("Porsche 911 GT3 R", "Porsche · GT3", "porsche_911_gt3_r"),
@@ -306,8 +310,25 @@ impl GcLauncherApp {
             ("Spa-Francorchamps", "Bélgica · Grand Prix", "ks_spa"), ("Monza", "Itália · Grand Prix", "ks_monza"),
             ("Silverstone", "Reino Unido · GP", "ks_silverstone"), ("Suzuka", "Japão · Grand Prix", "ks_suzuka")
         ] };
+        let query = self.search.trim().to_lowercase();
+        let mut visible: Vec<_> = examples.iter().filter(|(name, meta, id)| {
+            query.is_empty() || name.to_lowercase().contains(&query)
+                || meta.to_lowercase().contains(&query) || id.to_lowercase().contains(&query)
+        }).collect();
+        visible.sort_by(|a, b| match self.library_sort {
+            1 => a.2.cmp(b.2),
+            2 => a.1.cmp(b.1),
+            _ => a.0.cmp(b.0),
+        });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{} de {count} itens · Visualização em cartões", visible.len())).size(11.0).color(MUTED));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(if query.is_empty() { "BIBLIOTECA LOCAL" } else { "RESULTADOS DA PESQUISA" }).size(9.0).color(ACCENT));
+            });
+        });
+        ui.add_space(8.0);
         egui::Grid::new(if cars { "car_grid" } else { "track_grid" }).num_columns(3).spacing([10.0, 10.0]).show(ui, |ui| {
-            for (i, (name, meta, id)) in examples.iter().enumerate() {
+            for (i, (name, meta, id)) in visible.iter().enumerate() {
                 Self::card(ui, |ui| {
                     ui.set_min_width((ui.available_width() / 3.0).max(150.0));
                     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 82.0), egui::Sense::hover());
@@ -322,6 +343,18 @@ impl GcLauncherApp {
                 if i % 3 == 2 { ui.end_row(); }
             }
         });
+        if visible.is_empty() {
+            Self::card(ui, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(15.0);
+                    ui.label(RichText::new("⌕").size(28.0).color(MUTED));
+                    ui.label(RichText::new("Nenhum resultado para esta pesquisa").strong());
+                    ui.label(RichText::new("Tente outro nome, marca ou identificador.").size(10.0).color(MUTED));
+                    if ui.button("Limpar pesquisa").clicked() { self.search.clear(); }
+                    ui.add_space(15.0);
+                });
+            });
+        }
         ui.add_space(12.0);
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
