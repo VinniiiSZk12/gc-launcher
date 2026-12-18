@@ -603,12 +603,12 @@ impl GcLauncherApp {
         let track_options = self.tracks_cache.clone();
         let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
         let selected_track_entry = track_options.iter().find(|entry| entry.id == self.selected_track);
-        let car_name = selected_car_entry.map(|entry| entry.name.as_str()).unwrap_or(self.selected_car.as_str());
+        let car_name = selected_car_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_car.clone());
         let car_preview = selected_car_entry.and_then(|entry| {
             Self::skin_preview_path(&entry.path, &self.selected_skin).or_else(|| entry.preview_path.clone())
         });
         let track_preview = selected_track_entry.and_then(|entry| entry.preview_path.clone());
-        let track_name = selected_track_entry.map(|entry| entry.name.as_str()).unwrap_or(self.selected_track.as_str());
+        let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_track.clone());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         let track_layouts = selected_track_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         if !car_skins.contains(&self.selected_skin) {
@@ -627,11 +627,11 @@ impl GcLauncherApp {
                 ui.set_width(160.0);
                 let rect = self.draw_content_preview(ui, car_preview.as_ref(), "CAR PREVIEW", Vec2::new(160.0, 120.0));
                 ui.painter().rect_filled(egui::Rect::from_min_max(rect.left_bottom() - Vec2::new(0.0, 23.0), rect.right_bottom()), 0.0, Color32::from_black_alpha(185));
-                ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, car_name, FontId::proportional(10.0), TEXT);
+                ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, &car_name, FontId::proportional(10.0), TEXT);
                 ui.add_space(5.0);
                 egui::ComboBox::from_id_source("qd_car")
                     .width(154.0)
-                    .selected_text(car_name)
+                    .selected_text(&car_name)
                     .show_ui(ui, |ui| {
                         for entry in &car_options {
                             if entry.enabled {
@@ -653,11 +653,11 @@ impl GcLauncherApp {
                 ui.set_width(160.0);
                 let rect = self.draw_content_preview(ui, track_preview.as_ref(), "TRACK PREVIEW", Vec2::new(160.0, 120.0));
                 ui.painter().rect_filled(egui::Rect::from_min_max(rect.left_bottom() - Vec2::new(0.0, 23.0), rect.right_bottom()), 0.0, Color32::from_black_alpha(185));
-                ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, track_name, FontId::proportional(10.0), TEXT);
+                ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, &track_name, FontId::proportional(10.0), TEXT);
                 ui.add_space(5.0);
                 egui::ComboBox::from_id_source("qd_track")
                     .width(154.0)
-                    .selected_text(track_name)
+                    .selected_text(&track_name)
                     .show_ui(ui, |ui| {
                         for entry in &track_options {
                             if entry.enabled {
