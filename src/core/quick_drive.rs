@@ -149,9 +149,9 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
         },
         3 => {
             let mut value = session_section("Hotlap", 4, 0.0, "HOTLAP_START");
-            value.push_str("[GHOST_CAR]\nRECORDING={}\nPLAYING={}\nSECONDS_ADVANTAGE={}\nLOAD={}\nFILE=\nENABLED=0\n",
+            write!(value, "[GHOST_CAR]\nRECORDING={}\nPLAYING={}\nSECONDS_ADVANTAGE={}\nLOAD={}\nFILE=\nENABLED=0\n",
                 u8::from(config.record_ghost), u8::from(config.ghost_car), number(config.ghost_advantage, 0.0, 5.0),
-                u8::from(config.record_ghost || config.ghost_car));
+                u8::from(config.record_ghost || config.ghost_car)).unwrap();
             value
         },
         4 => format!("[SESSION_0]\nNAME=Track Day\nTYPE=2\nDURATION_MINUTES=720\nSPAWN_SET=PIT\n__SPEED_LIMIT=0\n"),
