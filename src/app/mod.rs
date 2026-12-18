@@ -497,48 +497,129 @@ impl GcLauncherApp {
         match title {
             "Gerenciador de conteúdo" => {
                 ui.columns(4, |cols| {
-                    Self::stat_card(&mut cols[0], "INSTALADOS", "—", "Conteúdo local");
-                    Self::stat_card(&mut cols[1], "ATUALIZAÇÕES", "—", "Verificação pendente");
-                    Self::stat_card(&mut cols[2], "FILA", "0", "Nenhuma tarefa");
+                    Self::stat_card(&mut cols[0], "INSTALADOS", "—", "Itens reconhecidos");
+                    Self::stat_card(&mut cols[1], "ATUALIZAÇÕES", "0", "Sem verificação");
+                    Self::stat_card(&mut cols[2], "FILA", "0", "Tarefas pendentes");
                     Self::stat_card(&mut cols[3], "ESPAÇO", "—", "Uso em disco");
                 });
                 ui.add_space(12.0);
-                ui.columns(2, |cols| {
-                    Self::card(&mut cols[0], |ui| {
-                        ui.heading(RichText::new("Bibliotecas de conteúdo").size(15.0));
-                        ui.separator();
-                        for (icon, label, desc) in [
-                            ("▣", "Carros", "Veículos e variantes instalados"),
-                            ("▤", "Pistas", "Circuitos, layouts e extensões"),
-                            ("◈", "Skins", "Pinturas e liveries"),
-                            ("☁", "Clima", "Presets, céu e efeitos"),
-                            ("▧", "Showrooms", "Ambientes de apresentação"),
-                            ("⚙", "Configurações", "Pacotes e extensões locais"),
-                        ] {
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(icon).size(18.0).color(ACCENT));
-                                ui.vertical(|ui| {
-                                    ui.label(RichText::new(label).strong().color(TEXT));
-                                    ui.label(RichText::new(desc).size(10.0).color(MUTED));
-                                });
+                match self.content_tab {
+                    0 => {
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.heading(RichText::new("Bibliotecas instaladas").size(15.0));
+                                ui.separator();
+                                for (icon, label, desc, path) in [
+                                    ("▣", "Carros", "Veículos, variantes e skins", "content/cars"),
+                                    ("▤", "Pistas", "Circuitos, layouts e extensões", "content/tracks"),
+                                    ("◈", "Skins", "Pinturas e liveries", "content/cars/*/skins"),
+                                    ("☁", "Clima", "Presets e configurações de céu", "content/weather"),
+                                    ("▧", "Showrooms", "Ambientes de apresentação", "content/showroom"),
+                                    ("⚙", "Aplicativos", "Apps Python e Lua", "apps"),
+                                ] {
+                                    ui.horizontal(|ui| {
+                                        ui.label(RichText::new(icon).size(19.0).color(ACCENT));
+                                        ui.vertical(|ui| {
+                                            ui.label(RichText::new(label).strong());
+                                            ui.label(RichText::new(desc).size(10.0).color(MUTED));
+                                            ui.label(RichText::new(path).size(9.0).color(MUTED).monospace());
+                                        });
+                                    });
+                                    ui.add_space(8.0);
+                                }
                             });
-                            ui.add_space(7.0);
-                        }
-                    });
-                    Self::card(&mut cols[1], |ui| {
-                        ui.heading(RichText::new("Atividade do gerenciador").size(15.0));
-                        ui.separator();
-                        ui.add_space(18.0);
-                        ui.vertical_centered(|ui| {
-                            ui.label(RichText::new("⇩").size(34.0).color(ACCENT));
-                            ui.label(RichText::new("Nenhuma instalação em andamento").strong());
-                            ui.label(RichText::new("Instaladores, atualizações e conflitos serão exibidos aqui.").size(10.0).color(MUTED));
+                            Self::card(&mut cols[1], |ui| {
+                                ui.heading(RichText::new("Estado da instalação").size(15.0));
+                                ui.separator();
+                                info_row(ui, "Diretório do jogo", if self.installation.is_some() { "Detectado" } else { "Não detectado" });
+                                info_row(ui, "Última indexação", "Ainda não executada");
+                                info_row(ui, "Itens com conflito", "—");
+                                info_row(ui, "Arquivos desativados", "—");
+                                ui.add_space(10.0);
+                                ui.label(RichText::new("A indexação real será feita pelo scanner local.").size(10.0).color(MUTED));
+                                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("↻  Reexaminar bibliotecas")).clicked() { self.refresh_detection(); }
+                            });
                         });
-                        ui.add_space(18.0);
-                        ui.separator();
-                        info_row(ui, "Última verificação", "Ainda não executada");
-                        info_row(ui, "Pasta de destino", "Diretório do Assetto Corsa");
+                    }
+                    1 => {
+                        Self::card(ui, |ui| {
+                            ui.heading(RichText::new("Verificação de atualizações").size(15.0));
+                            ui.separator();
+                            ui.label(RichText::new("Nenhuma fonte de atualização foi configurada.").strong());
+                            ui.label(RichText::new("O GC Launcher não consulta servidores nem baixa conteúdo nesta versão.").size(10.0).color(MUTED));
+                            ui.add_space(12.0);
+                            ui.horizontal(|ui| {
+                                let _ = ui.button("Verificar conteúdo local");
+                                let _ = ui.button("Fontes de atualização");
+                            });
+                        });
+                        ui.add_space(10.0);
+                        Self::card(ui, |ui| {
+                            ui.label(RichText::new("FONTES E CANAIS").size(9.0).strong().color(ACCENT));
+                            info_row(ui, "Repositórios", "Não configurados");
+                            info_row(ui, "Atualização automática", "Desativada");
+                            info_row(ui, "Verificação de integridade", "Pendente");
+                        });
+                    }
+                    2 => {
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.heading(RichText::new("Prévia de conflitos").size(15.0));
+                                ui.separator();
+                                for (name, detail, state) in [
+                                    ("content/cars/example", "Pasta já existente no destino", "Possível substituição"),
+                                    ("extension/config/example.ini", "Arquivo de configuração existente", "Mesclagem necessária"),
+                                    ("content/tracks/example", "Identificador duplicado", "Revisão necessária"),
+                                ] {
+                                    ui.label(RichText::new(name).strong().size(11.0));
+                                    ui.label(RichText::new(detail).size(10.0).color(MUTED));
+                                    ui.label(RichText::new(state).size(10.0).color(Color32::from_rgb(220, 170, 90)));
+                                    ui.separator();
+                                }
+                            });
+                            Self::card(&mut cols[1], |ui| {
+                                ui.heading(RichText::new("Política de instalação").size(15.0));
+                                ui.separator();
+                                let mut backup = true;
+                                let mut overwrite = false;
+                                let mut keep = true;
+                                ui.checkbox(&mut backup, "Criar backup antes de substituir");
+                                ui.checkbox(&mut overwrite, "Permitir sobrescrita automática");
+                                ui.checkbox(&mut keep, "Manter arquivos não reconhecidos");
+                                ui.add_space(8.0);
+                                ui.label(RichText::new("Exemplos ilustrativos. Nenhum arquivo foi analisado ou alterado.").size(10.0).color(MUTED));
+                            });
+                        });
+                    }
+                    _ => {
+                        Self::card(ui, |ui| {
+                            ui.heading(RichText::new("Histórico de instalações").size(15.0));
+                            ui.separator();
+                            ui.vertical_centered(|ui| {
+                                ui.add_space(18.0);
+                                ui.label(RichText::new("▤").size(32.0).color(ACCENT));
+                                ui.label(RichText::new("Nenhuma instalação registrada").strong());
+                                ui.label(RichText::new("Quando o instalador estiver conectado, cada operação exibirá origem, destino, horário e resultado.").size(10.0).color(MUTED));
+                                ui.add_space(18.0);
+                            });
+                        });
+                    }
+                }
+                ui.add_space(12.0);
+                Self::card(ui, |ui| {
+                    ui.label(RichText::new("INSTALADOR DE CONTEÚDO").size(9.0).strong().color(ACCENT));
+                    ui.add_space(5.0);
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new("Adicionar mod ou pacote local").strong());
+                            ui.label(RichText::new("ZIP, 7z e pastas extraídas serão analisados antes da instalação.").size(10.0).color(MUTED));
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            let _ = ui.add_enabled(false, egui::Button::new("＋  Selecionar arquivo"));
+                        });
                     });
+                    ui.add_space(7.0);
+                    ui.label(RichText::new("A seleção de arquivos e a instalação transacional ainda não estão implementadas.").size(10.0).color(MUTED));
                 });
             }
             "Clima" => {
