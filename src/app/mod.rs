@@ -398,6 +398,8 @@ impl GcLauncherApp {
             });
         }
         ui.add_space(12.0);
+        let selected_id = if cars { &self.selected_car } else { &self.selected_track };
+        let selected_entry = examples.iter().find(|entry| &entry.2 == selected_id);
         let detail_tab = if cars { &mut self.car_detail_tab } else { &mut self.track_detail_tab };
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
@@ -408,8 +410,8 @@ impl GcLauncherApp {
                     });
                 });
                 ui.add_space(4.0);
-                ui.heading(RichText::new(if cars { &self.selected_car } else { &self.selected_track }).size(16.0));
-                ui.label(RichText::new(if cars { "Painel do carro selecionado" } else { "Painel da pista selecionada" }).size(10.0).color(MUTED));
+                ui.heading(RichText::new(selected_entry.map(|entry| entry.0.as_str()).unwrap_or(selected_id.as_str())).size(16.0));
+                ui.label(RichText::new(if cars { "Detalhes lidos da pasta do veículo" } else { "Detalhes lidos da pasta do circuito" }).size(10.0).color(MUTED));
                 ui.separator();
                 ui.horizontal(|ui| {
                     for (i, label) in (if cars { ["Visão geral", "Skins", "Dados", "Setups"] } else { ["Visão geral", "Layouts", "Pits", "Dados"] }).iter().enumerate() {
@@ -419,25 +421,43 @@ impl GcLauncherApp {
                 ui.add_space(8.0);
                 match *detail_tab {
                     0 => {
-                        info_row(ui, "Identificador", if cars { &self.selected_car } else { &self.selected_track });
-                        info_row(ui, "Origem", "Biblioteca local");
-                        info_row(ui, "Estado", "Aguardando indexação completa");
-                        info_row(ui, if cars { "Variantes" } else { "Layouts" }, "Aguardando leitura");
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(if cars { "Marca, modelo, ano, classe e especificações serão extraídos dos metadados do veículo." } else { "País, comprimento, sentido, elevação e dados de cada layout serão extraídos dos metadados da pista." }).size(9.0).color(MUTED));
+                        info_row(ui, "Identificador", selected_id);
+                        if let Some(entry) = selected_entry {
+                            info_row(ui, "Estado", if entry.enabled { "Ativado" } else { "Desativado" });
+                            if cars {
+                                info_row(ui, "Marca", if entry.brand.is_empty() { "—" } else { &entry.brand });
+                                info_row(ui, "Classe", if entry.category.is_empty() { "—" } else { &entry.category });
+                                info_row(ui, "Ano", if entry.year.is_empty() { "—" } else { &entry.year });
+                                info_row(ui, "Skins", &entry.variants.len().to_string());
+                            } else {
+                                info_row(ui, "País / região", if entry.category.is_empty() { "—" } else { &entry.category });
+                                info_row(ui, "Layouts", &entry.variants.len().to_string());
+                            }
+                            info_row(ui, "Origem", if entry.id.starts_with("ks_") { "Conteúdo Kunos (heurística)" } else { "Conteúdo local / mod" });
+                        } else {
+                            info_row(ui, "Estado", "Item não encontrado na instalação");
+                            ui.label(RichText::new("Selecione um item existente na lista para consultar seus dados.").size(9.0).color(MUTED));
+                        }
                     }
                     1 => {
                         ui.label(RichText::new(if cars { "SKINS DISPONÍVEIS" } else { "LAYOUTS DISPONÍVEIS" }).size(9.0).strong().color(MUTED));
-                        for (name, detail) in if cars { [("Default", "Pintura padrão · prévia indisponível"), ("Factory", "Pintura alternativa · prévia indisponível"), ("Custom", "Conteúdo personalizado · não indexado")] } else { [("Grand Prix", "Layout principal · mapa indisponível"), ("National", "Traçado alternativo · mapa indisponível"), ("Short", "Traçado curto · não indexado")] } {
-                            ui.horizontal(|ui| {
-                                let (rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 27.0), egui::Sense::hover());
-                                ui.painter().rect_filled(rect, 3.0, PANEL_ALT);
-                                ui.vertical(|ui| {
-                                    ui.label(RichText::new(name).strong().size(10.0));
-                                    ui.label(RichText::new(detail).size(8.0).color(MUTED));
+                        if let Some(entry) = selected_entry {
+                            if entry.variants.is_empty() {
+                                ui.label(RichText::new(if cars { "Nenhuma skin encontrada na pasta skins." } else { "Nenhum layout adicional encontrado." }).size(9.0).color(MUTED));
+                            }
+                            for name in &entry.variants {
+                                ui.horizontal(|ui| {
+                                    let (rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 27.0), egui::Sense::hover());
+                                    ui.painter().rect_filled(rect, 3.0, PANEL_ALT);
+                                    ui.vertical(|ui| {
+                                        ui.label(RichText::new(name).strong().size(10.0));
+                                        ui.label(RichText::new(if cars { "Diretório de skin" } else { "Layout com ui_track.json" }).size(8.0).color(MUTED));
+                                    });
                                 });
-                            });
-                            ui.add_space(4.0);
+                                ui.add_space(4.0);
+                            }
+                        } else {
+                            ui.label(RichText::new("Item não encontrado na instalação.").size(9.0).color(MUTED));
                         }
                     }
                     2 => {
