@@ -1382,7 +1382,7 @@ impl GcLauncherApp {
             });
         });
 
-        if self.session == 2 || self.session == 8 {
+        if matches!(self.session, 0 | 1 | 2 | 4 | 8) {
             ui.add_space(10.0);
             ui.separator();
             ui.add_space(7.0);
