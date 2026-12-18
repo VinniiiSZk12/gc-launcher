@@ -95,6 +95,13 @@ impl GcLauncherApp {
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(7);
         let drive_presets = saved_value("gc.drive_presets").and_then(|value| serde_json::from_str::<Vec<QuickDrivePreset>>(&value).ok()).unwrap_or_default();
+        let selected_drive_preset = saved_value("gc.selected_drive_preset")
+            .and_then(|value| value.parse::<usize>().ok())
+            .filter(|index| *index < drive_presets.len());
+        let drive_preset_name = selected_drive_preset
+            .and_then(|index| drive_presets.get(index))
+            .map(|preset| preset.name.clone())
+            .unwrap_or_default();
         let saved_f32 = |key: &str, default: f32| saved_value(key).and_then(|value| value.parse::<f32>().ok()).unwrap_or(default);
         let saved_bool = |key: &str, default: bool| saved_value(key).and_then(|value| value.parse::<bool>().ok()).unwrap_or(default);
         Self {
@@ -127,8 +134,8 @@ impl GcLauncherApp {
             drive_extended_physics: saved_bool("gc.drive_extended_physics", false),
             drive_start_from: saved_value("gc.drive_start_from").unwrap_or_else(|| "Pits".into()),
             drive_presets,
-            selected_drive_preset: saved_value("gc.selected_drive_preset").and_then(|value| value.parse::<usize>().ok()),
-            drive_preset_name: String::new(),
+            selected_drive_preset,
+            drive_preset_name,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(),
         }
     }
@@ -1666,7 +1673,7 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_extended_physics", self.drive_extended_physics.to_string());
         storage.set_string("gc.drive_start_from", self.drive_start_from.clone());
         if let Ok(value) = serde_json::to_string(&self.drive_presets) { storage.set_string("gc.drive_presets", value); }
-        if let Some(index) = self.selected_drive_preset { storage.set_string("gc.selected_drive_preset", index.to_string()); }
+        storage.set_string("gc.selected_drive_preset", self.selected_drive_preset.map(|index| index.to_string()).unwrap_or_default());
         storage.set_string("gc.show_advanced", self.show_advanced.to_string());
         storage.set_string("gc.enable_abs", self.enable_abs.to_string());
         storage.set_string("gc.enable_tc", self.enable_tc.to_string());
