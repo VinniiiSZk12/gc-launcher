@@ -197,7 +197,8 @@ impl GcLauncherApp {
         let drive_opponents = if drive_manual_grid {
             drive_opponents_grid.len().min(29) as f32
         } else {
-            saved_f32("gc.drive_opponents", 19.0).clamp(1.0, 29.0)
+            saved_f32("gc.drive_opponents", 19.0)
+                .clamp(if matches!(saved_session, 0 | 1) { 0.0 } else { 1.0 }, 29.0)
         };
         Self {
             installation, cars_cache, tracks_cache, status, page: Page::Drive, settings_page: SettingsPage::General,
@@ -903,7 +904,7 @@ impl GcLauncherApp {
         self.drive_opponents = if self.drive_manual_grid {
             self.drive_opponents_grid.len().min(29) as f32
         } else {
-            preset.opponents.clamp(1.0, 29.0)
+            preset.opponents.clamp(if matches!(self.session, 0 | 1) { 0.0 } else { 1.0 }, 29.0)
         };
         self.drive_position = preset.position.clamp(1.0, 30.0);
         self.drive_aggression = preset.aggression.clamp(0.0, 100.0);
