@@ -57,9 +57,12 @@ impl GcLauncherApp {
             selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
             selected_track: saved_value("gc.selected_track").unwrap_or_else(|| "ks_barcelona".into()),
             selected_layout: saved_value("gc.selected_layout").unwrap_or_else(|| "Grand Prix".into()), selected_showroom: saved_value("gc.selected_showroom").unwrap_or_else(|| "Default showroom".into()), session: saved_session, dark_mode: true,
-            show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
-            auto_clutch: false, fuel: true, tyre_wear: true, damage: true,
-            weather_fx: true, rain_fx: false, fullscreen: false, vsync: true,
+            show_sidebar: true, show_advanced: saved_bool("gc.show_advanced", false),
+            enable_abs: saved_bool("gc.enable_abs", false), enable_tc: saved_bool("gc.enable_tc", false),
+            auto_clutch: saved_bool("gc.auto_clutch", false), fuel: saved_bool("gc.fuel", true),
+            tyre_wear: saved_bool("gc.tyre_wear", true), damage: saved_bool("gc.damage", true),
+            weather_fx: saved_bool("gc.weather_fx", true), rain_fx: saved_bool("gc.rain_fx", false),
+            fullscreen: false, vsync: true,
             ui_scale: 1.0, status_message: "GC Launcher · interface em desenvolvimento".into(),
             drive_time: saved_f32("gc.drive_time", 14.0), drive_temperature: saved_f32("gc.drive_temperature", 22.0),
             drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0), drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
@@ -579,10 +582,16 @@ impl GcLauncherApp {
             }
             if let Some(texture) = self.preview_textures.get(path) {
                 let image_size = texture.size_vec2();
-                let scale = (rect.width() / image_size.x).min(rect.height() / image_size.y);
-                let fitted = image_size * scale;
-                let image_rect = egui::Rect::from_center_size(rect.center(), fitted);
-                ui.painter().image(texture.id(), image_rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                let image_aspect = image_size.x / image_size.y.max(1.0);
+                let target_aspect = rect.width() / rect.height().max(1.0);
+                let uv = if image_aspect > target_aspect {
+                    let visible = target_aspect / image_aspect;
+                    egui::Rect::from_min_max(egui::pos2((1.0 - visible) * 0.5, 0.0), egui::pos2((1.0 + visible) * 0.5, 1.0))
+                } else {
+                    let visible = image_aspect / target_aspect;
+                    egui::Rect::from_min_max(egui::pos2(0.0, (1.0 - visible) * 0.5), egui::pos2(1.0, (1.0 + visible) * 0.5))
+                };
+                ui.painter().image(texture.id(), rect, uv, Color32::WHITE);
             } else {
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, FontId::proportional(10.0), MUTED);
             }
@@ -1457,6 +1466,15 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_use_custom_data", self.drive_use_custom_data.to_string());
         storage.set_string("gc.drive_extended_physics", self.drive_extended_physics.to_string());
         storage.set_string("gc.drive_start_from", self.drive_start_from.clone());
+        storage.set_string("gc.show_advanced", self.show_advanced.to_string());
+        storage.set_string("gc.enable_abs", self.enable_abs.to_string());
+        storage.set_string("gc.enable_tc", self.enable_tc.to_string());
+        storage.set_string("gc.auto_clutch", self.auto_clutch.to_string());
+        storage.set_string("gc.fuel", self.fuel.to_string());
+        storage.set_string("gc.tyre_wear", self.tyre_wear.to_string());
+        storage.set_string("gc.damage", self.damage.to_string());
+        storage.set_string("gc.weather_fx", self.weather_fx.to_string());
+        storage.set_string("gc.rain_fx", self.rain_fx.to_string());
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
