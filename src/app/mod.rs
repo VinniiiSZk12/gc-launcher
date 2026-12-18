@@ -38,11 +38,15 @@ impl GcLauncherApp {
             crate::core::content::scan_cars(&ac.root.join("content").join("cars")),
             crate::core::content::scan_tracks(&ac.root.join("content").join("tracks")),
         )).unwrap_or_default();
+        let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
+        let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(7);
         Self {
             installation, cars_cache, tracks_cache, status, page: Page::Home, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
-            selected_car: "ks_ferrari_sf15t".into(), selected_skin: "default".into(), selected_track: "ks_barcelona".into(),
-            selected_layout: "Grand Prix".into(), selected_showroom: "Default showroom".into(), session: 0, dark_mode: true,
+            selected_car: saved_value("gc.selected_car").unwrap_or_else(|| "ks_ferrari_sf15t".into()),
+            selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
+            selected_track: saved_value("gc.selected_track").unwrap_or_else(|| "ks_barcelona".into()),
+            selected_layout: saved_value("gc.selected_layout").unwrap_or_else(|| "Grand Prix".into()), selected_showroom: saved_value("gc.selected_showroom").unwrap_or_else(|| "Default showroom".into()), session: saved_session, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
             auto_clutch: false, fuel: true, tyre_wear: true, damage: true,
             weather_fx: true, rain_fx: false, fullscreen: false, vsync: true,
@@ -1264,6 +1268,12 @@ impl eframe::App for GcLauncherApp {
         if let Ok(value) = serde_json::to_string(&self.favorite_items) {
             storage.set_string("gc.favorite_items", value);
         }
+        storage.set_string("gc.selected_car", self.selected_car.clone());
+        storage.set_string("gc.selected_skin", self.selected_skin.clone());
+        storage.set_string("gc.selected_track", self.selected_track.clone());
+        storage.set_string("gc.selected_layout", self.selected_layout.clone());
+        storage.set_string("gc.selected_showroom", self.selected_showroom.clone());
+        storage.set_string("gc.session", self.session.to_string());
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
