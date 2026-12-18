@@ -320,18 +320,23 @@ pub fn restore_unpacked_data_for_root(root: &std::path::Path) -> Result<usize, S
 
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
-        let file_type = match entry.file_type() {
-            Ok(value) if value.is_dir() => value,
-            _ => continue,
-        };
-        let _ = file_type;
+        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) { continue; }
         let Ok(canonical_car) = path.canonicalize() else { continue; };
         if !canonical_car.starts_with(&canonical_root) { continue; }
         let backup = path.join("data.acd.gc-backup");
         let original = path.join("data.acd");
-        if !backup.is_file() { continue; }
-        if original.exists() {
-            errors.push(format!("{} já possui data.acd; o backup foi preservado.", path.file_name().unwrap_or_default().to_string_lossy()));
+        let backup_metadata = match fs::symlink_metadata(&backup) {
+            Ok(metadata) => metadata,
+            Err(_) => continue,
+        };
+        let car_name = path.file_name().map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "car".to_owned());
+        if backup_metadata.file_type().is_symlink() || !backup_metadata.is_file() {
+            errors.push(format!("{} possui um backup inválido; ele foi preservado.", car_name));
+            continue;
+        }
+        if fs::symlink_metadata(&original).is_ok() {
+            errors.push(format!("{} já possui data.acd; o backup foi preservado.", car_name));
             continue;
         }
         match fs::rename(&backup, &original) {
