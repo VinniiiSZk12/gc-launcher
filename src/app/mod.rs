@@ -19,7 +19,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
-    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize, favorite_items: Vec<String>,
+    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_track: String, selected_layout: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
@@ -36,7 +36,7 @@ impl GcLauncherApp {
         };
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, favorite_items: Vec::new(), search: String::new(),
+            drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, favorite_items: Vec::new(), search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
@@ -775,13 +775,27 @@ impl GcLauncherApp {
 
     fn content_page(&mut self, ui: &mut egui::Ui, title: &str, subtitle: &str, tabs: &[&str]) {
         self.header(ui, title, subtitle);
+        let mut active_tab = match title {
+            "Clima" => self.weather_tab,
+            "Showrooms" => self.showroom_tab,
+            "Aplicativos" => self.apps_tab,
+            "Downloads" => self.downloads_tab,
+            _ => self.content_tab,
+        };
         ui.horizontal(|ui| {
             for (i, tab) in tabs.iter().enumerate() {
-                if ui.selectable_label(self.content_tab == i, *tab).clicked() {
-                    self.content_tab = i;
+                if ui.selectable_label(active_tab == i, *tab).clicked() {
+                    active_tab = i;
                 }
             }
         });
+        match title {
+            "Clima" => self.weather_tab = active_tab,
+            "Showrooms" => self.showroom_tab = active_tab,
+            "Aplicativos" => self.apps_tab = active_tab,
+            "Downloads" => self.downloads_tab = active_tab,
+            _ => self.content_tab = active_tab,
+        }
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             ui.add_sized(
@@ -805,7 +819,7 @@ impl GcLauncherApp {
                     Self::stat_card(&mut cols[3], "ESPAÇO", "—", "Uso em disco");
                 });
                 ui.add_space(12.0);
-                match self.content_tab {
+                match active_tab {
                     0 => {
                         ui.columns(2, |cols| {
                             Self::card(&mut cols[0], |ui| {
