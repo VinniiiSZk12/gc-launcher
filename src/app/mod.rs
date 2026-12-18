@@ -1167,6 +1167,7 @@ impl GcLauncherApp {
                         if self.drive_opponents_grid.is_empty() {
                             ui.label(RichText::new("No opponents added. Use “Add opponent” to build the grid.").size(10.0).color(MUTED));
                         }
+                        let opponent_count = self.drive_opponents_grid.len();
                         let mut remove_opponent = None;
                         let mut reorder_opponent = None;
                         for (index, opponent) in self.drive_opponents_grid.iter_mut().enumerate() {
@@ -1207,7 +1208,7 @@ impl GcLauncherApp {
                                         if ui.small_button("✕").on_hover_text("Remove opponent").clicked() {
                                             remove_opponent = Some(index);
                                         }
-                                        if index + 1 < self.drive_opponents_grid.len()
+                                        if index + 1 < opponent_count
                                             && ui.small_button("↓").on_hover_text("Move down").clicked() {
                                             reorder_opponent = Some((index, index + 1));
                                         }
