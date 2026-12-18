@@ -28,6 +28,7 @@ fn default_aggression_min() -> f32 { 0.0 }
 fn default_jump_start_penalty() -> String { "Disabled".into() }
 fn default_ghost_advantage() -> f32 { 0.5 }
 fn default_slipstream() -> bool { true }
+fn default_time_multiplier() -> f32 { 1.0 }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
 fn controls_preset_label(value: &str) -> String {
@@ -237,6 +238,10 @@ struct QuickDrivePreset {
     auto_shifter: bool,
     #[serde(default = "default_slipstream")]
     slipstream: bool,
+    #[serde(default)]
+    random_time: bool,
+    #[serde(default = "default_time_multiplier")]
+    time_multiplier: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -253,7 +258,8 @@ pub struct GcLauncherApp {
     drive_auto_brake: bool, drive_auto_shifter: bool, drive_slipstream: bool,
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
     ui_scale: f32, status_message: String,
-    drive_time: f32, drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
+    drive_time: f32, drive_random_time: bool, drive_time_multiplier: f32,
+    drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
     drive_laps: u32, drive_session_duration: f32, drive_weekend_practice_duration: f32,
@@ -335,7 +341,10 @@ impl GcLauncherApp {
             weather_fx: saved_bool("gc.weather_fx", true), rain_fx: saved_bool("gc.rain_fx", false),
             fullscreen: false, vsync: true,
             ui_scale: 1.0, status_message: "GC Launcher · interface em desenvolvimento".into(),
-            drive_time: saved_f32("gc.drive_time", 14.0).clamp(0.0, 23.99), drive_temperature: saved_f32("gc.drive_temperature", 22.0),
+            drive_time: saved_f32("gc.drive_time", 14.0).clamp(0.0, 23.99),
+            drive_random_time: saved_bool("gc.drive_random_time", false),
+            drive_time_multiplier: saved_f32("gc.drive_time_multiplier", 1.0).clamp(0.1, 60.0),
+            drive_temperature: saved_f32("gc.drive_temperature", 22.0),
             drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0), drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
             drive_ballast: saved_f32("gc.drive_ballast", 0.0), drive_restrictor: saved_f32("gc.drive_restrictor", 0.0),
             drive_opponents, drive_position: saved_f32("gc.drive_position", 1.0),
@@ -975,7 +984,8 @@ impl GcLauncherApp {
             opponents_grid: self.drive_opponents_grid.clone(),
             ghost_car: self.drive_ghost_car,
             do_not_record_ghost: self.drive_do_not_record_ghost, ghost_advantage: self.drive_ghost_advantage,
-            time: self.drive_time, temperature: self.drive_temperature,
+            time: self.drive_time, random_time: self.drive_random_time,
+            time_multiplier: self.drive_time_multiplier, temperature: self.drive_temperature,
             wind_speed: self.drive_wind_speed, wind_direction: self.drive_wind_direction,
             ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
             position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
@@ -1031,6 +1041,8 @@ impl GcLauncherApp {
         self.drive_do_not_record_ghost = preset.do_not_record_ghost;
         self.drive_ghost_advantage = preset.ghost_advantage.clamp(0.0, 5.0);
         self.drive_time = preset.time.clamp(0.0, 23.99);
+        self.drive_random_time = preset.random_time;
+        self.drive_time_multiplier = preset.time_multiplier.clamp(0.1, 60.0);
         self.drive_temperature = preset.temperature.clamp(0.0, 40.0);
         self.drive_wind_speed = preset.wind_speed.clamp(0.0, 30.0);
         self.drive_wind_direction = preset.wind_direction.rem_euclid(360.0);
@@ -1185,7 +1197,8 @@ impl GcLauncherApp {
             start_from: self.drive_start_from.clone(),
             player_ballast: self.drive_ballast,
             player_restrictor: self.drive_restrictor,
-            time_hours: self.drive_time,
+            time_hours: if self.drive_random_time { (seed % 2400) as f32 / 100.0 } else { self.drive_time },
+            time_multiplier: self.drive_time_multiplier,
             ambient_temperature: self.drive_temperature,
             wind_speed: self.drive_wind_speed,
             wind_direction: self.drive_wind_direction,
@@ -1395,14 +1408,23 @@ impl GcLauncherApp {
                     columns[0].vertical(|ui| {
                         ui.label(RichText::new("TIME").size(9.0).strong().color(MUTED));
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(format!("{:02.0}:00", self.drive_time.floor())).size(17.0).strong().color(TEXT));
+                            ui.label(RichText::new(if self.drive_random_time { "RANDOM".to_owned() } else { format!("{:02.0}:00", self.drive_time.floor()) }).size(17.0).strong().color(TEXT));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.menu_button("⋯", |ui| {
+                                    ui.label("TIME MULTIPLIER");
+                                    ui.add(egui::Slider::new(&mut self.drive_time_multiplier, 0.1..=60.0).show_value(true).suffix("×"));
+                                });
                                 if ui.small_button("↻").on_hover_text("Restaurar horário padrão").clicked() {
                                     self.drive_time = 14.0;
+                                    self.drive_random_time = false;
+                                    self.drive_time_multiplier = 1.0;
                                 }
                             });
                         });
-                        ui.add(egui::Slider::new(&mut self.drive_time, 0.0..=23.99).show_value(false));
+                        ui.add_enabled_ui(!self.drive_random_time, |ui| {
+                            ui.add(egui::Slider::new(&mut self.drive_time, 0.0..=23.99).show_value(false));
+                        });
+                        ui.checkbox(&mut self.drive_random_time, "Random time");
                         ui.add_space(7.0);
                         ui.label(RichText::new("TRACK STATE").size(9.0).strong().color(MUTED));
                         egui::ComboBox::from_id_source("qd_track_state").selected_text(&self.drive_track_state).width(ui.available_width()).show_ui(ui, |ui| {
@@ -2532,6 +2554,8 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.selected_showroom", self.selected_showroom.clone());
         storage.set_string("gc.session", self.session.to_string());
         storage.set_string("gc.drive_time", self.drive_time.to_string());
+        storage.set_string("gc.drive_random_time", self.drive_random_time.to_string());
+        storage.set_string("gc.drive_time_multiplier", self.drive_time_multiplier.to_string());
         storage.set_string("gc.drive_temperature", self.drive_temperature.to_string());
         storage.set_string("gc.drive_wind_speed", self.drive_wind_speed.to_string());
         storage.set_string("gc.drive_wind_direction", self.drive_wind_direction.to_string());
@@ -2836,6 +2860,8 @@ mod quick_drive_tests {
         assert!(!preset.auto_brake);
         assert!(!preset.auto_shifter);
         assert!(preset.slipstream);
+        assert!(!preset.random_time);
+        assert_eq!(preset.time_multiplier, 1.0);
     }
     
     #[test]
