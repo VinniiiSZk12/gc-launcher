@@ -42,7 +42,7 @@ impl GcLauncherApp {
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(7);
         Self {
             installation, cars_cache, tracks_cache, status, page: Page::Drive, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
+            drive_tab: DriveTab::Conditions, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: saved_value("gc.selected_car").unwrap_or_else(|| "ks_ferrari_sf15t".into()),
             selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
             selected_track: saved_value("gc.selected_track").unwrap_or_else(|| "ks_barcelona".into()),
@@ -546,13 +546,71 @@ impl GcLauncherApp {
         let selected_track_layouts = track_options.iter()
             .find(|entry| entry.id == self.selected_track)
             .map(|entry| entry.variants.clone()).unwrap_or_default();
-        self.header(ui, "Quick Drive", "Configure uma sessão do Assetto Corsa");
+        ui.horizontal(|ui| {
+            ui.heading(RichText::new("Quick Drive").size(19.0).strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let _ = ui.button("Presets");
+                let _ = ui.button("Compartilhar");
+            });
+        });
+        ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.label(RichText::new("SESSÃO").size(10.0).strong().color(MUTED));
             ui.add_space(8.0);
             for (i, label) in ["Prática", "Classificação", "Corrida", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"].iter().enumerate() {
                 if ui.selectable_label(self.session == i, *label).clicked() { self.session = i; }
             }
+        });
+        ui.add_space(10.0);
+        ui.columns(2, |cols| {
+            Self::card(&mut cols[0], |ui| {
+                ui.label(RichText::new("CARRO").size(9.0).strong().color(MUTED));
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 88.0), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(43, 49, 57));
+                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "CAR PREVIEW", FontId::proportional(11.0), MUTED);
+                let selected_name = car_options.iter().find(|entry| entry.id == self.selected_car)
+                    .map(|entry| entry.name.as_str()).unwrap_or(self.selected_car.as_str());
+                egui::ComboBox::from_id_source("drive_car_top")
+                    .selected_text(selected_name).width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for entry in &car_options {
+                            if entry.enabled {
+                                ui.selectable_value(&mut self.selected_car, entry.id.clone(), &entry.name);
+                            }
+                        }
+                    });
+                egui::ComboBox::from_id_source("drive_skin_top")
+                    .selected_text(&self.selected_skin).width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for skin in &selected_car_skins {
+                            ui.selectable_value(&mut self.selected_skin, skin.clone(), skin);
+                        }
+                    });
+            });
+            Self::card(&mut cols[1], |ui| {
+                ui.label(RichText::new("PISTA").size(9.0).strong().color(MUTED));
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 88.0), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(43, 49, 57));
+                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "TRACK MAP", FontId::proportional(11.0), MUTED);
+                let selected_name = track_options.iter().find(|entry| entry.id == self.selected_track)
+                    .map(|entry| entry.name.as_str()).unwrap_or(self.selected_track.as_str());
+                egui::ComboBox::from_id_source("drive_track_top")
+                    .selected_text(selected_name).width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for entry in &track_options {
+                            if entry.enabled {
+                                ui.selectable_value(&mut self.selected_track, entry.id.clone(), &entry.name);
+                            }
+                        }
+                    });
+                egui::ComboBox::from_id_source("drive_layout_top")
+                    .selected_text(&self.selected_layout).width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for layout in &selected_track_layouts {
+                            ui.selectable_value(&mut self.selected_layout, layout.clone(), layout);
+                        }
+                    });
+            });
         });
         ui.add_space(10.0);
         let session_names = ["Prática", "Classificação", "Corrida", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"];
@@ -566,18 +624,12 @@ impl GcLauncherApp {
             "Disputa de aceleração em linha reta.",
             "Desafio por tempo em um percurso definido.",
         ];
-        egui::Frame::none().fill(Color32::from_rgb(34, 48, 62)).stroke(Stroke::new(1.0, Color32::from_rgb(54, 83, 109))).rounding(7.0).inner_margin(egui::Margin::symmetric(13.0, 10.0)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(RichText::new("PREPARAÇÃO DE SESSÃO").size(9.0).strong().color(ACCENT));
-                    ui.label(RichText::new(format!("{}  ·  {}  ·  {}", session_names[self.session], self.selected_car, self.selected_track)).size(13.0).strong().color(TEXT));
-                    ui.label(RichText::new(session_descriptions[self.session]).size(10.0).color(MUTED));
-                });
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new(format!("MODO {:02}", self.session + 1)).size(9.0).strong().color(ACCENT));
-                });
-            });
+        ui.horizontal(|ui| {
+            for (tab, label) in [(DriveTab::Conditions,"Condições"),(DriveTab::Opponents,"Oponentes"),(DriveTab::Assists,"Assistências"),(DriveTab::Weather,"Clima")] {
+                if ui.selectable_label(self.drive_tab == tab, label).clicked() { self.drive_tab = tab; }
+            }
         });
+        ui.add_space(10.0);
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             for (tab, label) in [(DriveTab::Car,"01  Carro"),(DriveTab::Track,"02  Pista"),(DriveTab::Conditions,"03  Condições"),(DriveTab::Opponents,"04  Oponentes"),(DriveTab::Assists,"05  Assistências"),(DriveTab::Weather,"06  Clima")] {
