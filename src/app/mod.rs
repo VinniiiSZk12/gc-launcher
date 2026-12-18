@@ -334,6 +334,36 @@ impl GcLauncherApp {
                 ui.label(RichText::new("Ação visual; ainda não inicia o jogo.").size(10.0).color(MUTED));
             });
         });
+        ui.add_space(12.0);
+        ui.columns(3, |cols| {
+            Self::card(&mut cols[0], |ui| {
+                ui.label(RichText::new("PILOTO").size(9.0).strong().color(ACCENT));
+                ui.add_space(5.0);
+                ui.label(RichText::new("Jogador").strong());
+                let mut driver="Player";egui::ComboBox::from_id_source("driver_name").selected_text(driver).show_ui(ui,|ui|{ui.selectable_value(&mut driver,"Player","Player");ui.selectable_value(&mut driver,"Custom","Custom");});
+                let mut nationality="Brasil";egui::ComboBox::from_id_source("driver_nationality").selected_text(nationality).show_ui(ui,|ui|{for v in ["Brasil","Alemanha","Itália","Reino Unido","Espanha"]{ui.selectable_value(&mut nationality,v,v);}});
+                labeled_slider(ui,"Peso adicional",0.0,0.0..=100.0," kg");
+            });
+            Self::card(&mut cols[1], |ui| {
+                ui.label(RichText::new("PISTA E AMBIENTE").size(9.0).strong().color(ACCENT));
+                ui.add_space(5.0);
+                ui.label(RichText::new(&self.selected_track).strong());
+                ui.label(RichText::new(&self.selected_layout).size(10.0).color(MUTED));
+                let mut grip="Ótimo";egui::ComboBox::from_label("Borracha na pista").selected_text(grip).show_ui(ui,|ui|{for v in ["Ótimo","Fast","Green","Old"]{ui.selectable_value(&mut grip,v,v);}});
+                labeled_slider(ui,"Evolução da pista",100.0,0.0..=200.0,"%");
+            });
+            Self::card(&mut cols[2], |ui| {
+                ui.label(RichText::new("REGRAS E SIMULAÇÃO").size(9.0).strong().color(ACCENT));
+                ui.add_space(5.0);
+                let mut penalties=true;ui.checkbox(&mut penalties,"Penalidades");
+                let mut flags=true;ui.checkbox(&mut flags,"Bandeiras");
+                let mut blankets=false;ui.checkbox(&mut blankets,"Aquecedores de pneus");
+                let mut fuel_rate=100.0;labeled_slider(ui,"Consumo",fuel_rate,0.0..=300.0,"%");
+                let mut tyre_rate=100.0;labeled_slider(ui,"Desgaste",tyre_rate,0.0..=300.0,"%");
+            });
+        });
+        ui.add_space(8.0);
+        ui.label(RichText::new("Nota: os controles desta tela ainda representam o layout de configuração. Nenhuma opção é gravada em race.ini ou cfg nesta etapa.").size(10.0).color(MUTED));
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
