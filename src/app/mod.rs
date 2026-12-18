@@ -27,6 +27,7 @@ fn default_ai_level_min() -> f32 { 85.0 }
 fn default_aggression_min() -> f32 { 0.0 }
 fn default_jump_start_penalty() -> String { "Disabled".into() }
 fn default_ghost_advantage() -> f32 { 0.5 }
+fn default_slipstream() -> bool { true }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
 fn controls_preset_label(value: &str) -> String {
@@ -224,6 +225,18 @@ struct QuickDrivePreset {
     extended_physics: bool,
     #[serde(default)]
     controls_preset: String,
+    #[serde(default)]
+    ideal_line: bool,
+    #[serde(default)]
+    auto_blip: bool,
+    #[serde(default)]
+    stability_control: f32,
+    #[serde(default)]
+    auto_brake: bool,
+    #[serde(default)]
+    auto_shifter: bool,
+    #[serde(default = "default_slipstream")]
+    slipstream: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -236,6 +249,8 @@ pub struct GcLauncherApp {
     drive_driver_name: String, drive_driver_nationality: String, drive_setup: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
+    drive_ideal_line: bool, drive_auto_blip: bool, drive_stability_control: f32,
+    drive_auto_brake: bool, drive_auto_shifter: bool, drive_slipstream: bool,
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
     ui_scale: f32, status_message: String,
     drive_time: f32, drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
@@ -311,6 +326,12 @@ impl GcLauncherApp {
             enable_abs: saved_bool("gc.enable_abs", false), enable_tc: saved_bool("gc.enable_tc", false),
             auto_clutch: saved_bool("gc.auto_clutch", false), fuel: saved_bool("gc.fuel", true),
             tyre_wear: saved_bool("gc.tyre_wear", true), damage: saved_bool("gc.damage", true),
+            drive_ideal_line: saved_bool("gc.drive_ideal_line", false),
+            drive_auto_blip: saved_bool("gc.drive_auto_blip", false),
+            drive_stability_control: saved_f32("gc.drive_stability_control", 0.0).clamp(0.0, 100.0),
+            drive_auto_brake: saved_bool("gc.drive_auto_brake", false),
+            drive_auto_shifter: saved_bool("gc.drive_auto_shifter", false),
+            drive_slipstream: saved_bool("gc.drive_slipstream", true),
             weather_fx: saved_bool("gc.weather_fx", true), rain_fx: saved_bool("gc.rain_fx", false),
             fullscreen: false, vsync: true,
             ui_scale: 1.0, status_message: "GC Launcher · interface em desenvolvimento".into(),
@@ -965,6 +986,12 @@ impl GcLauncherApp {
             tyre_blankets: self.drive_tyre_blankets, specific_controls: self.drive_specific_controls,
             custom_data: self.drive_use_custom_data, extended_physics: self.drive_extended_physics,
             controls_preset: self.drive_controls_preset.clone(),
+            ideal_line: self.drive_ideal_line,
+            auto_blip: self.drive_auto_blip,
+            stability_control: self.drive_stability_control,
+            auto_brake: self.drive_auto_brake,
+            auto_shifter: self.drive_auto_shifter,
+            slipstream: self.drive_slipstream,
         }
     }
 
@@ -1033,6 +1060,12 @@ impl GcLauncherApp {
         self.drive_use_custom_data = preset.custom_data;
         self.drive_extended_physics = preset.extended_physics;
         self.drive_controls_preset = preset.controls_preset.clone();
+        self.drive_ideal_line = preset.ideal_line;
+        self.drive_auto_blip = preset.auto_blip;
+        self.drive_stability_control = preset.stability_control.clamp(0.0, 100.0);
+        self.drive_auto_brake = preset.auto_brake;
+        self.drive_auto_shifter = preset.auto_shifter;
+        self.drive_slipstream = preset.slipstream;
     }
 
     fn build_quick_drive_config(&self) -> Result<SessionConfig, String> {
@@ -1171,6 +1204,12 @@ impl GcLauncherApp {
             use_unpacked_data: self.drive_use_custom_data,
             controls_preset: if self.drive_specific_controls { self.drive_controls_preset.clone() } else { String::new() },
             extended_physics: self.drive_extended_physics,
+            ideal_line: self.drive_ideal_line,
+            auto_blip: self.drive_auto_blip,
+            stability_control: self.drive_stability_control,
+            auto_brake: self.drive_auto_brake,
+            auto_shifter: self.drive_auto_shifter,
+            slipstream: self.drive_slipstream,
             opponents,
         })
     }
@@ -1460,6 +1499,12 @@ impl GcLauncherApp {
                                 self.enable_abs = false;
                                 self.enable_tc = false;
                                 self.auto_clutch = false;
+                                self.drive_ideal_line = false;
+                                self.drive_auto_blip = false;
+                                self.drive_stability_control = 0.0;
+                                self.drive_auto_brake = false;
+                                self.drive_auto_shifter = false;
+                                self.drive_slipstream = true;
                                 self.fuel = true;
                                 self.tyre_wear = true;
                                 self.damage = true;
@@ -1472,6 +1517,13 @@ impl GcLauncherApp {
                 ui.checkbox(&mut self.enable_abs, "ABS");
                 ui.checkbox(&mut self.enable_tc, "Traction control");
                 ui.checkbox(&mut self.auto_clutch, "Automatic clutch");
+                ui.checkbox(&mut self.drive_ideal_line, "Ideal line");
+                ui.checkbox(&mut self.drive_auto_blip, "Auto blip");
+                ui.checkbox(&mut self.drive_auto_brake, "Auto brake");
+                ui.checkbox(&mut self.drive_auto_shifter, "Auto shifter");
+                ui.checkbox(&mut self.drive_slipstream, "Slipstream");
+                ui.label(RichText::new("STABILITY CONTROL").size(8.0).color(MUTED));
+                ui.add(egui::Slider::new(&mut self.drive_stability_control, 0.0..=100.0).show_value(true).suffix("%"));
                 ui.checkbox(&mut self.tyre_wear, "Tyre wear");
                 ui.checkbox(&mut self.fuel, "Fuel consumption");
                 ui.checkbox(&mut self.damage, "Mechanical damage");
@@ -2520,6 +2572,12 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.enable_abs", self.enable_abs.to_string());
         storage.set_string("gc.enable_tc", self.enable_tc.to_string());
         storage.set_string("gc.auto_clutch", self.auto_clutch.to_string());
+        storage.set_string("gc.drive_ideal_line", self.drive_ideal_line.to_string());
+        storage.set_string("gc.drive_auto_blip", self.drive_auto_blip.to_string());
+        storage.set_string("gc.drive_stability_control", self.drive_stability_control.to_string());
+        storage.set_string("gc.drive_auto_brake", self.drive_auto_brake.to_string());
+        storage.set_string("gc.drive_auto_shifter", self.drive_auto_shifter.to_string());
+        storage.set_string("gc.drive_slipstream", self.drive_slipstream.to_string());
         storage.set_string("gc.fuel", self.fuel.to_string());
         storage.set_string("gc.tyre_wear", self.tyre_wear.to_string());
         storage.set_string("gc.damage", self.damage.to_string());

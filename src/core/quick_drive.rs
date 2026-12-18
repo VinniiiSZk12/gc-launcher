@@ -54,6 +54,12 @@ pub struct SessionConfig {
     pub use_unpacked_data: bool,
     pub controls_preset: String,
     pub extended_physics: bool,
+    pub ideal_line: bool,
+    pub auto_blip: bool,
+    pub stability_control: f32,
+    pub auto_brake: bool,
+    pub auto_shifter: bool,
+    pub slipstream: bool,
     pub opponents: Vec<Opponent>,
 }
 
@@ -89,7 +95,12 @@ fn number(value: f32, min: f32, max: f32) -> String {
 
 pub fn render_assists_ini(config: &SessionConfig) -> String {
     format!(
-        "[ASSISTS]\nIDEAL_LINE=0\nAUTO_BLIP=0\nSTABILITY_CONTROL=0\nAUTO_BRAKE=0\nAUTO_SHIFTER=0\nABS={}\nTRACTION_CONTROL={}\nAUTO_CLUTCH={}\nVISUALDAMAGE={}\nDAMAGE={}\nFUEL_RATE={}\nTYRE_WEAR={}\nTYRE_BLANKETS={}\nSLIPSTREAM=1\n",
+        "[ASSISTS]\nIDEAL_LINE={}\nAUTO_BLIP={}\nSTABILITY_CONTROL={}\nAUTO_BRAKE={}\nAUTO_SHIFTER={}\nABS={}\nTRACTION_CONTROL={}\nAUTO_CLUTCH={}\nVISUALDAMAGE={}\nDAMAGE={}\nFUEL_RATE={}\nTYRE_WEAR={}\nTYRE_BLANKETS={}\nSLIPSTREAM={}\n",
+        u8::from(config.ideal_line),
+        u8::from(config.auto_blip),
+        number(config.stability_control, 0.0, 100.0),
+        u8::from(config.auto_brake),
+        u8::from(config.auto_shifter),
         if config.abs { 2 } else { 0 },
         if config.traction_control { 2 } else { 0 },
         u8::from(config.auto_clutch),
@@ -97,7 +108,8 @@ pub fn render_assists_ini(config: &SessionConfig) -> String {
         if config.damage { 1 } else { 0 },
         if config.fuel { 1 } else { 0 },
         if config.tyre_wear { 1 } else { 0 },
-        u8::from(config.tyre_blankets)
+        u8::from(config.tyre_blankets),
+        u8::from(config.slipstream)
     )
 }
 
@@ -827,6 +839,8 @@ mod tests {
             use_unpacked_data: false,
             controls_preset: String::new(),
             extended_physics: false,
+            ideal_line: false, auto_blip: false, stability_control: 0.0,
+            auto_brake: false, auto_shifter: false, slipstream: true,
             opponents: vec![Opponent {
                 car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(), setup: "GT3 Sprint".into(),
                 driver_name: "Driver 1".into(), nationality: "DEU".into(),
@@ -863,6 +877,12 @@ mod tests {
         assert!(assists.contains("ABS=2"));
         assert!(assists.contains("TRACTION_CONTROL=0"));
         assert!(assists.contains("AUTO_CLUTCH=1"));
+        assert!(assists.contains("IDEAL_LINE=0"));
+        assert!(assists.contains("AUTO_BLIP=0"));
+        assert!(assists.contains("STABILITY_CONTROL=0.00"));
+        assert!(assists.contains("AUTO_BRAKE=0"));
+        assert!(assists.contains("AUTO_SHIFTER=0"));
+        assert!(assists.contains("SLIPSTREAM=1"));
         assert!(assists.contains("FUEL_RATE=1"));
         assert!(assists.contains("TYRE_WEAR=1"));
     }
