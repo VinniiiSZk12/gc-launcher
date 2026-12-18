@@ -336,7 +336,7 @@ impl GcLauncherApp {
                 ui.label(RichText::new(if cars { "Painel do carro selecionado" } else { "Painel da pista selecionada" }).size(10.0).color(MUTED));
                 ui.separator();
                 ui.horizontal(|ui| {
-                    for (i, label) in if cars { ["Visão geral", "Skins", "Dados", "Setups"] } else { ["Visão geral", "Layouts", "Pits", "Dados"] } .iter().enumerate() {
+                    for (i, label) in (if cars { ["Visão geral", "Skins", "Dados", "Setups"] } else { ["Visão geral", "Layouts", "Pits", "Dados"] }).iter().enumerate() {
                         if ui.selectable_label(self.library_detail_tab == i, *label).clicked() { self.library_detail_tab = i; }
                     }
                 });
