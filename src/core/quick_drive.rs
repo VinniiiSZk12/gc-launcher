@@ -528,6 +528,12 @@ pub fn write_race_ini_for_profile(profile: &std::path::Path, config: &SessionCon
     } else {
         let controllers = directory.join("controllers");
         let source = controllers.join(&config.controls_preset);
+        if !source.extension().and_then(|extension| extension.to_str())
+            .map(|extension| extension.eq_ignore_ascii_case("ini")).unwrap_or(false) {
+            let _ = assists_restore.restore();
+            let _ = race_restore.restore();
+            return Err("O preset de controles precisa ser um arquivo .ini.".into());
+        }
         let source_metadata = fs::symlink_metadata(&source)
             .map_err(|error| format!("Preset de controles não encontrado: {error}"));
         let source_metadata = match source_metadata {
@@ -586,7 +592,7 @@ pub fn write_race_ini_for_profile(profile: &std::path::Path, config: &SessionCon
 
 pub fn race_ini_restore_available(profile: &std::path::Path) -> bool {
     let directory = profile.join("Documents").join("Assetto Corsa").join("cfg");
-    ["race.ini", "assists.ini"].iter().any(|name| {
+    ["race.ini", "assists.ini", "controls.ini"].iter().any(|name| {
         directory.join(format!("{name}.gc-backup")).is_file()
             || directory.join(format!("{name}.gc-generated")).is_file()
     })
