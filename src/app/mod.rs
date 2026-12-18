@@ -25,6 +25,22 @@ fn default_jump_start_penalty() -> String { "Disabled".into() }
 fn default_ghost_advantage() -> f32 { 0.5 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct QuickDriveOpponent {
+    #[serde(default)]
+    car_id: String,
+    #[serde(default)]
+    driver_name: String,
+    #[serde(default = "default_ai_level")]
+    ai_level: f32,
+    #[serde(default = "default_ai_level")]
+    aggression: f32,
+    #[serde(default)]
+    ballast: f32,
+    #[serde(default)]
+    restrictor: f32,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct QuickDrivePreset {
     name: String,
     selected_car: String,
@@ -44,6 +60,10 @@ struct QuickDrivePreset {
     aggression_min: f32,
     #[serde(default = "default_jump_start_penalty")]
     jump_start_penalty: String,
+    #[serde(default)]
+    manual_grid: bool,
+    #[serde(default)]
+    opponents_grid: Vec<QuickDriveOpponent>,
     #[serde(default)]
     ghost_car: bool,
     #[serde(default)]
@@ -93,6 +113,7 @@ pub struct GcLauncherApp {
     drive_laps: u32, drive_session_duration: f32, drive_ai_level: f32, drive_ai_level_min: f32,
     drive_aggression_min: f32, drive_jump_start_penalty: String,
     drive_ghost_car: bool, drive_do_not_record_ghost: bool, drive_ghost_advantage: f32,
+    drive_manual_grid: bool, drive_opponents_grid: Vec<QuickDriveOpponent>,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
@@ -150,6 +171,10 @@ impl GcLauncherApp {
             drive_ghost_car: saved_bool("gc.drive_ghost_car", false),
             drive_do_not_record_ghost: saved_bool("gc.drive_do_not_record_ghost", false),
             drive_ghost_advantage: saved_f32("gc.drive_ghost_advantage", 0.5).clamp(0.0, 5.0),
+            drive_manual_grid: saved_bool("gc.drive_manual_grid", false),
+            drive_opponents_grid: saved_value("gc.drive_opponents_grid")
+                .and_then(|value| serde_json::from_str::<Vec<QuickDriveOpponent>>(&value).ok())
+                .unwrap_or_default(),
             drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "Clear".into()),
             drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
             drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
@@ -741,6 +766,7 @@ impl GcLauncherApp {
             session: self.session, laps: self.drive_laps, session_duration: self.drive_session_duration,
             ai_level: self.drive_ai_level, ai_level_min: self.drive_ai_level_min,
             aggression_min: self.drive_aggression_min, jump_start_penalty: self.drive_jump_start_penalty.clone(),
+            manual_grid: self.drive_manual_grid, opponents_grid: self.drive_opponents_grid.clone(),
             ghost_car: self.drive_ghost_car,
             do_not_record_ghost: self.drive_do_not_record_ghost, ghost_advantage: self.drive_ghost_advantage,
             time: self.drive_time, temperature: self.drive_temperature,
@@ -767,6 +793,8 @@ impl GcLauncherApp {
         self.drive_ai_level = preset.ai_level.clamp(0.0, 100.0);
         self.drive_ai_level_min = preset.ai_level_min.clamp(0.0, self.drive_ai_level);
         self.drive_jump_start_penalty = preset.jump_start_penalty.clone();
+        self.drive_manual_grid = preset.manual_grid;
+        self.drive_opponents_grid = preset.opponents_grid.clone();
         self.drive_ghost_car = preset.ghost_car;
         self.drive_do_not_record_ghost = preset.do_not_record_ghost;
         self.drive_ghost_advantage = preset.ghost_advantage.clamp(0.0, 5.0);
@@ -776,7 +804,11 @@ impl GcLauncherApp {
         self.drive_wind_direction = preset.wind_direction.rem_euclid(360.0);
         self.drive_ballast = preset.ballast.clamp(0.0, 200.0);
         self.drive_restrictor = preset.restrictor.clamp(0.0, 100.0);
-        self.drive_opponents = preset.opponents.clamp(1.0, 29.0);
+        self.drive_opponents = if self.drive_manual_grid {
+            self.drive_opponents_grid.len().min(29) as f32
+        } else {
+            preset.opponents.clamp(1.0, 29.0)
+        };
         self.drive_position = preset.position.clamp(1.0, 30.0);
         self.drive_aggression = preset.aggression.clamp(0.0, 100.0);
         self.drive_aggression_min = preset.aggression_min.clamp(0.0, self.drive_aggression);
@@ -994,8 +1026,13 @@ impl GcLauncherApp {
                                 });
                             }
                             2 => {
-                                ui.label(RichText::new("OPPONENTS").size(9.0).strong().color(MUTED));
-                                ui.add(egui::Slider::new(&mut self.drive_opponents, 1.0..=29.0).show_value(true));
+                                if self.drive_manual_grid {
+                                    ui.label(RichText::new(format!("MANUAL GRID · {} OPPONENTS", self.drive_opponents_grid.len())).size(9.0).strong().color(MUTED));
+                                    ui.label(RichText::new("Opponent count is controlled by the roster below.").size(9.0).color(MUTED));
+                                } else {
+                                    ui.label(RichText::new("OPPONENTS").size(9.0).strong().color(MUTED));
+                                    ui.add(egui::Slider::new(&mut self.drive_opponents, 1.0..=29.0).show_value(true));
+                                }
                                 ui.label(RichText::new("STARTING POSITION").size(9.0).strong().color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.drive_position, 1.0..=30.0).show_value(true));
                                 ui.label(RichText::new("RACE LAPS").size(9.0).strong().color(MUTED));
@@ -1055,6 +1092,82 @@ impl GcLauncherApp {
                 });
             });
         });
+
+        if self.session == 2 {
+            ui.add_space(10.0);
+            ui.separator();
+            ui.add_space(7.0);
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut self.drive_manual_grid, "Customize opponent grid manually");
+                if self.drive_manual_grid {
+                    ui.label(RichText::new(format!("{} / 29", self.drive_opponents_grid.len())).size(10.0).color(MUTED));
+                }
+            });
+            if self.drive_manual_grid {
+                egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).rounding(6.0)
+                    .inner_margin(egui::Margin::same(10.0)).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("OPPONENT ROSTER").size(10.0).strong().color(TEXT));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.add_enabled(self.drive_opponents_grid.len() < 29, egui::Button::new("+ Add opponent")).clicked() {
+                                    let car_id = car_options.iter().find(|car| car.id != self.selected_car).or_else(|| car_options.first())
+                                        .map(|car| car.id.clone()).unwrap_or_else(|| self.selected_car.clone());
+                                    let number = self.drive_opponents_grid.len() + 1;
+                                    self.drive_opponents_grid.push(QuickDriveOpponent {
+                                        car_id,
+                                        driver_name: format!("AI Driver {number}"),
+                                        ai_level: self.drive_ai_level,
+                                        aggression: self.drive_aggression,
+                                        ballast: 0.0,
+                                        restrictor: 0.0,
+                                    });
+                                    self.drive_opponents = self.drive_opponents_grid.len() as f32;
+                                }
+                            });
+                        });
+                        if self.drive_opponents_grid.is_empty() {
+                            ui.label(RichText::new("No opponents added. Use “Add opponent” to build the grid.").size(10.0).color(MUTED));
+                        }
+                        let mut remove_opponent = None;
+                        for (index, opponent) in self.drive_opponents_grid.iter_mut().enumerate() {
+                            ui.add_space(5.0);
+                            ui.group(|ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(format!("{:02}", index + 1)).size(10.0).strong().color(ACCENT));
+                                    let current_car_name = car_options.iter().find(|car| car.id == opponent.car_id)
+                                        .map(|car| car.name.clone()).unwrap_or_else(|| opponent.car_id.clone());
+                                    egui::ComboBox::from_id_source(("qd_opponent_car", index))
+                                        .width(190.0)
+                                        .selected_text(if current_car_name.is_empty() { "Select car" } else { &current_car_name })
+                                        .show_ui(ui, |ui| {
+                                            for car in &car_options {
+                                                ui.selectable_value(&mut opponent.car_id, car.id.clone(), &car.name);
+                                            }
+                                        });
+                                    ui.add_sized([150.0, 22.0], egui::TextEdit::singleline(&mut opponent.driver_name).hint_text("Driver name"));
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        if ui.small_button("✕").on_hover_text("Remove opponent").clicked() {
+                                            remove_opponent = Some(index);
+                                        }
+                                    });
+                                });
+                                ui.columns(3, |columns| {
+                                    columns[0].label(RichText::new("AI STRENGTH").size(8.0).color(MUTED));
+                                    columns[0].add(egui::Slider::new(&mut opponent.ai_level, 0.0..=100.0).show_value(true));
+                                    columns[1].label(RichText::new("AGGRESSION").size(8.0).color(MUTED));
+                                    columns[1].add(egui::Slider::new(&mut opponent.aggression, 0.0..=100.0).show_value(true));
+                                    columns[2].label(RichText::new("BALLAST").size(8.0).color(MUTED));
+                                    columns[2].add(egui::Slider::new(&mut opponent.ballast, 0.0..=200.0).show_value(true).suffix(" kg"));
+                                });
+                            });
+                        }
+                        if let Some(index) = remove_opponent {
+                            self.drive_opponents_grid.remove(index);
+                            self.drive_opponents = self.drive_opponents_grid.len() as f32;
+                        }
+                    });
+            }
+        }
 
         ui.add_space(12.0);
         ui.separator();
@@ -1725,6 +1838,10 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_ghost_car", self.drive_ghost_car.to_string());
         storage.set_string("gc.drive_do_not_record_ghost", self.drive_do_not_record_ghost.to_string());
         storage.set_string("gc.drive_ghost_advantage", self.drive_ghost_advantage.to_string());
+        storage.set_string("gc.drive_manual_grid", self.drive_manual_grid.to_string());
+        if let Ok(value) = serde_json::to_string(&self.drive_opponents_grid) {
+            storage.set_string("gc.drive_opponents_grid", value);
+        }
         storage.set_string("gc.drive_weather", self.drive_weather.clone());
         storage.set_string("gc.drive_track_state", self.drive_track_state.clone());
         storage.set_string("gc.drive_penalties", self.drive_penalties.to_string());
