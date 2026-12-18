@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use crate::core::ac_root::{self, AcInstallation};
-use crate::core::quick_drive::{self, Opponent as RaceOpponent, RaceIniRestore, SessionConfig};
+use crate::core::quick_drive::{self, CarDataRestore, Opponent as RaceOpponent, RaceIniRestore, SessionConfig};
 
 const BG: Color32 = Color32::from_rgb(24, 26, 30);
 const PANEL: Color32 = Color32::from_rgb(31, 34, 39);
@@ -213,6 +213,7 @@ pub struct GcLauncherApp {
     weather_options: Vec<String>,
     running_game: Option<Child>,
     race_ini_restore: Option<RaceIniRestore>,
+    car_data_restore: Option<CarDataRestore>,
 }
 
 impl GcLauncherApp {
@@ -299,7 +300,7 @@ impl GcLauncherApp {
             drive_preset_name,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(), setup_cache: HashMap::new(),
             weather_options,
-            running_game: None, race_ini_restore: None,
+            running_game: None, race_ini_restore: None, car_data_restore: None,
         }
     }
 
@@ -1114,6 +1115,7 @@ impl GcLauncherApp {
             tyre_wear: self.tyre_wear,
             damage: self.damage,
             tyre_blankets: self.drive_tyre_blankets,
+            use_unpacked_data: self.drive_use_custom_data,
             opponents,
         })
     }
@@ -1136,10 +1138,20 @@ impl GcLauncherApp {
                 return;
             }
         };
+        let car_data_restore = match quick_drive::prepare_unpacked_data(&root, &config) {
+            Ok(restore) => restore,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
         let (race_ini, restore) = match quick_drive::write_race_ini(&config) {
             Ok(result) => result,
             Err(error) => {
-                self.status_message = error;
+                let data_restore_error = car_data_restore.and_then(|restore| restore.restore().err());
+                self.status_message = data_restore_error
+                    .map(|restore_error| format!("{error}. Falha ao restaurar dados do carro: {restore_error}"))
+                    .unwrap_or(error);
                 return;
             }
         };
@@ -1147,14 +1159,16 @@ impl GcLauncherApp {
             Ok(child) => {
                 self.running_game = Some(child);
                 self.race_ini_restore = Some(restore);
+                self.car_data_restore = car_data_restore;
                 self.status_message = format!("Assetto Corsa iniciado. Configuração: {}", race_ini.display());
             }
             Err(error) => {
-                let restore_message = restore.restore().err();
-                self.status_message = match restore_message {
-                    Some(restore_error) => format!("Falha ao iniciar o jogo: {error}. {restore_error}"),
-                    None => format!("Falha ao iniciar o jogo: {error}"),
-                };
+                let race_restore_error = restore.restore().err();
+                let data_restore_error = car_data_restore.and_then(|restore| restore.restore().err());
+                self.status_message = [race_restore_error, data_restore_error].into_iter()
+                    .flatten().fold(format!("Falha ao iniciar o jogo: {error}"), |message, restore_error| {
+                        format!("{message}. {restore_error}")
+                    });
             }
         }
     }
@@ -2424,12 +2438,16 @@ impl eframe::App for GcLauncherApp {
         };
         if let Some(result) = finished {
             self.running_game = None;
-            let restore_result = self.race_ini_restore.take().map(RaceIniRestore::restore).unwrap_or(Ok(()));
-            self.status_message = match (result, restore_result) {
-                (Ok(status), Ok(())) => format!("Assetto Corsa encerrado ({}). race.ini original restaurado.", status),
-                (Ok(status), Err(error)) => format!("Assetto Corsa encerrado ({}), mas houve falha ao restaurar race.ini: {}", status, error),
-                (Err(error), Ok(())) => format!("Não foi possível acompanhar o processo do jogo: {}. race.ini restaurado.", error),
-                (Err(error), Err(restore_error)) => format!("Erro do processo: {}. Erro ao restaurar race.ini: {}", error, restore_error),
+            let race_restore = self.race_ini_restore.take().map(RaceIniRestore::restore).unwrap_or(Ok(()));
+            let data_restore = self.car_data_restore.take().map(CarDataRestore::restore).unwrap_or(Ok(()));
+            let restore_message = match (race_restore, data_restore) {
+                (Ok(()), Ok(())) => "Configurações e dados dos carros restaurados.".to_owned(),
+                (Err(error), Ok(())) | (Ok(()), Err(error)) => format!("Falha parcial na restauração: {error}"),
+                (Err(race_error), Err(data_error)) => format!("Falha na restauração: {race_error}; {data_error}"),
+            };
+            self.status_message = match result {
+                Ok(status) => format!("Assetto Corsa encerrado ({}). {}", status, restore_message),
+                Err(error) => format!("Não foi possível acompanhar o processo do jogo: {}. {}", error, restore_message),
             };
         }
         egui::TopBottomPanel::top("top_toolbar")

@@ -51,6 +51,7 @@ pub struct SessionConfig {
     pub tyre_wear: bool,
     pub damage: bool,
     pub tyre_blankets: bool,
+    pub use_unpacked_data: bool,
     pub opponents: Vec<Opponent>,
 }
 
@@ -274,6 +275,102 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
 
 
 #[derive(Clone, Debug)]
+pub struct CarDataRestore {
+    backups: Vec<(std::path::PathBuf, std::path::PathBuf)>,
+}
+
+impl CarDataRestore {
+    pub fn restore(mut self) -> Result<(), String> {
+        use std::fs;
+        let mut errors = Vec::new();
+        for (original, backup) in self.backups.drain(..).rev() {
+            if backup.is_file() {
+                if original.exists() {
+                    if let Err(error) = fs::remove_file(&original) {
+                        errors.push(format!("Não foi possível liberar {}: {error}", original.display()));
+                        continue;
+                    }
+                }
+                if let Err(error) = fs::rename(&backup, &original) {
+                    errors.push(format!("Não foi possível restaurar {}: {error}", original.display()));
+                }
+            }
+        }
+        if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+    }
+}
+
+pub fn prepare_unpacked_data(root: &std::path::Path, config: &SessionConfig) -> Result<Option<CarDataRestore>, String> {
+    use std::fs;
+    if !config.use_unpacked_data { return Ok(None); }
+    let canonical_root = root.canonicalize()
+        .map_err(|error| format!("Não foi possível validar a pasta do Assetto Corsa: {error}"))?;
+    let mut car_ids = vec![config.car_id.clone()];
+    car_ids.extend(config.opponents.iter().map(|opponent| opponent.car_id.clone()));
+    car_ids.sort();
+    car_ids.dedup();
+    let mut restore = CarDataRestore { backups: Vec::new() };
+
+    for car_id in car_ids {
+        let safe_id = id_value(&car_id, "");
+        if safe_id.is_empty() || safe_id != car_id || safe_id == "." || safe_id == ".." {
+            let _ = restore.restore();
+            return Err(format!("Identificador de carro inválido: {car_id}"));
+        }
+        let car_directory = root.join("content").join("cars").join(&safe_id);
+        let Ok(canonical_car) = car_directory.canonicalize() else { continue; };
+        if !canonical_car.starts_with(&canonical_root) {
+            let _ = restore.restore();
+            return Err(format!("A pasta do carro {} aponta para fora da instalação.", safe_id));
+        }
+        let unpacked = car_directory.join("data");
+        let archive = car_directory.join("data.acd");
+        let backup = car_directory.join("data.acd.gc-backup");
+        if !unpacked.is_dir() || !archive.is_file() { continue; }
+        let unpacked_metadata = match fs::symlink_metadata(&unpacked) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                let _ = restore.restore();
+                return Err(format!("Não foi possível verificar os dados de {}: {error}", safe_id));
+            }
+        };
+        let archive_metadata = match fs::symlink_metadata(&archive) {
+            Ok(metadata) => metadata,
+            Err(error) => {
+                let _ = restore.restore();
+                return Err(format!("Não foi possível verificar data.acd de {}: {error}", safe_id));
+            }
+        };
+        if unpacked_metadata.file_type().is_symlink() || archive_metadata.file_type().is_symlink() {
+            let _ = restore.restore();
+            return Err(format!("Dados simbólicos não são aceitos para o carro {}.", safe_id));
+        }
+        let canonical_data = match unpacked.canonicalize() {
+            Ok(path) => path,
+            Err(error) => {
+                let _ = restore.restore();
+                return Err(format!("Não foi possível validar os dados descompactados de {}: {error}", safe_id));
+            }
+        };
+        if !canonical_data.starts_with(&canonical_car) {
+            let _ = restore.restore();
+            return Err(format!("A pasta data de {} aponta para fora do carro.", safe_id));
+        }
+        if fs::symlink_metadata(&backup).is_ok() {
+            let _ = restore.restore();
+            return Err(format!("Já existe um backup de data.acd para {}. Restaure-o antes de iniciar outra sessão.", safe_id));
+        }
+        if let Err(error) = fs::rename(&archive, &backup) {
+            let _ = restore.restore();
+            return Err(format!("Não foi possível ativar os dados descompactados de {}: {error}", safe_id));
+        }
+        restore.backups.push((archive, backup));
+    }
+
+    if restore.backups.is_empty() { Ok(None) } else { Ok(Some(restore)) }
+}
+
+#[derive(Clone, Debug)]
 struct ConfigFileRestore {
     target: std::path::PathBuf,
     backup: std::path::PathBuf,
@@ -447,6 +544,7 @@ mod tests {
             ghost_car: false, record_ghost: false, ghost_advantage: 0.5,
             abs: true, traction_control: false, auto_clutch: true,
             fuel: true, tyre_wear: true, damage: true, tyre_blankets: false,
+            use_unpacked_data: false,
             opponents: vec![Opponent {
                 car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(), setup: "GT3 Sprint".into(),
                 driver_name: "Driver 1".into(), nationality: "DEU".into(),
@@ -568,6 +666,53 @@ mod tests {
         assert_eq!(fs::read_to_string(cfg.join("race.ini")).unwrap(), "CURRENT_CONFIG=1");
         assert_eq!(fs::read_to_string(cfg.join("race.ini.gc-backup")).unwrap(), "ORIGINAL_CONFIG=1");
         let _ = fs::remove_dir_all(profile);
+    }
+
+    #[test]
+    fn unpacked_data_is_enabled_for_player_and_opponent_and_restored() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gc-unpacked-{nonce}"));
+        let player = root.join("content/cars/ks_ferrari_sf15t");
+        let opponent = root.join("content/cars/ks_mercedes_amg_gt3");
+        fs::create_dir_all(player.join("data")).unwrap();
+        fs::create_dir_all(opponent.join("data")).unwrap();
+        fs::write(player.join("data.acd"), b"player archive").unwrap();
+        fs::write(opponent.join("data.acd"), b"opponent archive").unwrap();
+
+        let mut config = base_config();
+        config.use_unpacked_data = true;
+        let restore = prepare_unpacked_data(&root, &config).unwrap().unwrap();
+        assert!(!player.join("data.acd").exists());
+        assert!(!opponent.join("data.acd").exists());
+        assert!(player.join("data.acd.gc-backup").is_file());
+        assert!(opponent.join("data.acd.gc-backup").is_file());
+
+        restore.restore().unwrap();
+        assert_eq!(fs::read(player.join("data.acd")).unwrap(), b"player archive");
+        assert_eq!(fs::read(opponent.join("data.acd")).unwrap(), b"opponent archive");
+        assert!(!player.join("data.acd.gc-backup").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn unpacked_data_refuses_to_overwrite_an_existing_backup() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gc-unpacked-pending-{nonce}"));
+        let player = root.join("content/cars/ks_ferrari_sf15t");
+        fs::create_dir_all(player.join("data")).unwrap();
+        fs::write(player.join("data.acd"), b"current archive").unwrap();
+        fs::write(player.join("data.acd.gc-backup"), b"pending backup").unwrap();
+
+        let mut config = base_config();
+        config.use_unpacked_data = true;
+        assert!(prepare_unpacked_data(&root, &config).is_err());
+        assert_eq!(fs::read(player.join("data.acd")).unwrap(), b"current archive");
+        assert_eq!(fs::read(player.join("data.acd.gc-backup")).unwrap(), b"pending backup");
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
