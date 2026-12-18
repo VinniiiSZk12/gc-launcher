@@ -2829,6 +2829,13 @@ mod quick_drive_tests {
         assert!(!preset.manual_grid);
         assert!(!preset.random_starting_position);
         assert!(preset.opponents_grid.is_empty());
+        assert!(preset.controls_preset.is_empty());
+        assert!(!preset.ideal_line);
+        assert!(!preset.auto_blip);
+        assert_eq!(preset.stability_control, 0.0);
+        assert!(!preset.auto_brake);
+        assert!(!preset.auto_shifter);
+        assert!(preset.slipstream);
     }
     
     #[test]
