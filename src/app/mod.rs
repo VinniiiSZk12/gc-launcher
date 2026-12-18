@@ -20,7 +20,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
     settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
-    search: String, selected_car: String, selected_track: String, selected_layout: String, selected_showroom: String,
+    search: String, selected_car: String, selected_skin: String, selected_track: String, selected_layout: String, selected_showroom: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
@@ -37,7 +37,7 @@ impl GcLauncherApp {
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
-            selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
+            selected_car: "ks_ferrari_sf15t".into(), selected_skin: "default".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), selected_showroom: "Default showroom".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
             auto_clutch: false, fuel: true, tyre_wear: true, damage: true,
@@ -511,6 +511,19 @@ impl GcLauncherApp {
     }
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
+        let (car_options, track_options) = if let Some(installation) = &self.installation {
+            let cars = crate::core::content::scan_cars(&installation.root.join("content").join("cars"));
+            let tracks = crate::core::content::scan_tracks(&installation.root.join("content").join("tracks"));
+            (cars, tracks)
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let selected_car_skins = car_options.iter()
+            .find(|entry| entry.id == self.selected_car)
+            .map(|entry| entry.variants.clone()).unwrap_or_default();
+        let selected_track_layouts = track_options.iter()
+            .find(|entry| entry.id == self.selected_track)
+            .map(|entry| entry.variants.clone()).unwrap_or_default();
         self.header(ui, "Quick Drive", "Configure uma sessão do Assetto Corsa");
         ui.horizontal(|ui| {
             ui.label(RichText::new("SESSÃO").size(10.0).strong().color(MUTED));
@@ -555,16 +568,57 @@ impl GcLauncherApp {
                 ui.heading(RichText::new("Configuração da sessão").size(15.0)); ui.separator();
                 match self.drive_tab {
                     DriveTab::Car => {
-                        ui.label("Carro selecionado"); ui.add_sized([ui.available_width(), 30.0], egui::TextEdit::singleline(&mut self.selected_car));
-                        ui.label(RichText::new("Skin").color(MUTED)); let mut skin = "Default".to_owned();
-                        egui::ComboBox::from_id_source("skin_select").selected_text(&skin).show_ui(ui, |ui| { ui.selectable_value(&mut skin, "Default".into(), "Default"); ui.selectable_value(&mut skin, "Factory".into(), "Factory"); });
-                        ui.label("Setup"); let mut setup = "Default";
+                        ui.label("Carro selecionado");
+                        let selected_name = car_options.iter().find(|entry| entry.id == self.selected_car)
+                            .map(|entry| entry.name.as_str()).unwrap_or(self.selected_car.as_str());
+                        egui::ComboBox::from_id_source("drive_car_select")
+                            .selected_text(selected_name).width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                for entry in &car_options {
+                                    if entry.enabled {
+                                        ui.selectable_value(&mut self.selected_car, entry.id.clone(), &entry.name);
+                                    }
+                                }
+                            });
+                        ui.label(RichText::new("Skin").color(MUTED));
+                        egui::ComboBox::from_id_source("skin_select")
+                            .selected_text(&self.selected_skin).width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                for skin in &selected_car_skins {
+                                    ui.selectable_value(&mut self.selected_skin, skin.clone(), skin);
+                                }
+                            });
+                        if selected_car_skins.is_empty() {
+                            ui.label(RichText::new("Nenhuma skin detectada para este carro.").size(9.0).color(MUTED));
+                        }
+                        ui.label("Setup");
+                        let mut setup = "Default";
                         egui::ComboBox::from_id_source("setup_select").selected_text(setup).show_ui(ui, |ui| { ui.selectable_value(&mut setup, "Default", "Default"); ui.selectable_value(&mut setup, "Qualifying", "Qualifying"); });
                     }
                     DriveTab::Track => {
-                        ui.label("Pista"); ui.add_sized([ui.available_width(), 30.0], egui::TextEdit::singleline(&mut self.selected_track));
-                        ui.label("Layout"); ui.add_sized([ui.available_width(), 30.0], egui::TextEdit::singleline(&mut self.selected_layout));
-                        ui.label(RichText::new("O seletor será conectado aos layouts detectados na biblioteca.").color(MUTED).size(10.0));
+                        ui.label("Pista");
+                        let selected_name = track_options.iter().find(|entry| entry.id == self.selected_track)
+                            .map(|entry| entry.name.as_str()).unwrap_or(self.selected_track.as_str());
+                        egui::ComboBox::from_id_source("drive_track_select")
+                            .selected_text(selected_name).width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                for entry in &track_options {
+                                    if entry.enabled {
+                                        ui.selectable_value(&mut self.selected_track, entry.id.clone(), &entry.name);
+                                    }
+                                }
+                            });
+                        ui.label("Layout");
+                        egui::ComboBox::from_id_source("drive_layout_select")
+                            .selected_text(&self.selected_layout).width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                for layout in &selected_track_layouts {
+                                    ui.selectable_value(&mut self.selected_layout, layout.clone(), layout);
+                                }
+                            });
+                        if selected_track_layouts.is_empty() {
+                            ui.label(RichText::new("Nenhum layout adicional detectado.").color(MUTED).size(10.0));
+                        }
                     }
                     DriveTab::Conditions => { labeled_slider(ui, "Temperatura ambiente", 22.0, 0.0..=40.0, " °C"); labeled_slider(ui, "Temperatura da pista", 28.0, 0.0..=60.0, " °C"); labeled_slider(ui, "Velocidade do vento", 2.0, 0.0..=30.0, " km/h"); labeled_slider(ui, "Variação do vento", 0.0, 0.0..=360.0, "°"); }
                     DriveTab::Opponents => { labeled_slider(ui, "Número de oponentes", 19.0, 0.0..=29.0, ""); labeled_slider(ui, "Agressividade", 50.0, 0.0..=100.0, "%"); labeled_slider(ui, "Habilidade", 90.0, 0.0..=100.0, "%"); ui.checkbox(&mut self.show_advanced, "Configurações avançadas de grid"); }
