@@ -951,6 +951,19 @@ impl GcLauncherApp {
             }
         }
 
+        if self.session == 6 {
+            opponents.push(RaceOpponent {
+                car_id: car.id.clone(),
+                skin_id: skin.clone(),
+                driver_name: "Bot".into(),
+                nationality: String::new(),
+                ai_level: 100.0,
+                aggression: 0.0,
+                ballast: 0.0,
+                restrictor: 0.0,
+            });
+        }
+
         Ok(SessionConfig {
             session: self.session,
             car_id: car.id.clone(),

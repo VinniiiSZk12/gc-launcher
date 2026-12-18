@@ -129,8 +129,10 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
 
     writeln!(output, "[HEADER]\nVERSION=2").unwrap();
     writeln!(output, "\n[RACE]\nTRACK={}\nCONFIG_TRACK={}\nMODEL={}\nMODEL_CONFIG=\nSKIN={}\nCARS={}\nAI_LEVEL={}\nFIXED_SETUP=0\nPENALTIES={}\nJUMP_START_PENALTY={}\nRACE_LAPS={}\nDRIFT_MODE={}",
-        track, layout, car, skin, opponents.len() + 1, number(config.ai_level, 0.0, 100.0),
-        u8::from(config.penalties), jump_start_id(&config.jump_start_penalty),
+        track, layout, car, skin, opponents.len() + 1,
+        number(if config.session == 6 { 100.0 } else { config.ai_level }, 0.0, 100.0),
+        u8::from(config.penalties || config.session == 6),
+        if config.session == 6 { 0 } else { jump_start_id(&config.jump_start_penalty) },
         config.laps.clamp(1, 100), u8::from(config.session == 5)).unwrap();
 
     writeln!(output, "\n[REMOTE]\nACTIVE=0\nSERVER_IP=\nSERVER_PORT=\nNAME=\nTEAM=\nGUID=\nREQUESTED_CAR=\nPASSWORD=").unwrap();
@@ -403,6 +405,20 @@ mod tests {
         restore.restore().unwrap();
         assert!(!path.exists());
         let _ = fs::remove_dir_all(profile);
+    }
+
+
+    #[test]
+    fn drag_session_creates_a_second_car_and_drag_match_settings() {
+        let mut config = base_config();
+        config.session = 6;
+        config.opponents.clear();
+        let ini = render_race_ini(&config).unwrap();
+        assert!(ini.contains("CARS=2"));
+        assert!(ini.contains("[CAR_1]"));
+        assert!(ini.contains("DRIVER_NAME=Bot"));
+        assert!(ini.contains("[SESSION_0]\nNAME=Drag Race\nTYPE=7"));
+        assert!(ini.contains("MATCHES=10"));
     }
 
     #[test]
