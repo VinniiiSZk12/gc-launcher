@@ -1560,7 +1560,11 @@ impl GcLauncherApp {
                             ui.label(RichText::new("WEATHER").size(9.0).strong().color(MUTED));
                             if ui.small_button("Ideal").on_hover_text("Apply clear weather, optimum grip, mild temperature and no wind").clicked() {
                                 self.drive_random_weather = false;
-                                self.drive_weather = "3_clear".into();
+                                self.drive_weather = if weather_option_available(&self.weather_options, "3_clear") {
+                                    "3_clear".into()
+                                } else {
+                                    self.weather_options.first().cloned().unwrap_or_else(|| "3_clear".into())
+                                };
                                 self.drive_random_temperature = false;
                                 self.drive_temperature = 22.0;
                                 self.drive_custom_road_temperature = false;
