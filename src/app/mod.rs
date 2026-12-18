@@ -20,7 +20,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
     settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, library_detail_tab: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
-    search: String, selected_car: String, selected_track: String, selected_layout: String,
+    search: String, selected_car: String, selected_track: String, selected_layout: String, selected_showroom: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
@@ -38,7 +38,7 @@ impl GcLauncherApp {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, library_detail_tab: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
-            selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
+            selected_layout: "Grand Prix".into(), selected_showroom: "Default showroom".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
             auto_clutch: false, fuel: true, tyre_wear: true, damage: true,
             weather_fx: true, rain_fx: false, fullscreen: false, vsync: true,
@@ -1028,7 +1028,10 @@ impl GcLauncherApp {
                             ui.label(RichText::new(*name).strong());
                             ui.label(RichText::new(*desc).size(10.0).color(MUTED));
                             ui.label(RichText::new(*category).size(9.0).color(ACCENT));
-                            let _ = ui.button("Selecionar showroom");
+                            if ui.add_sized([ui.available_width(), 26.0], egui::Button::new(if self.selected_showroom == *name { "✓  Selecionado" } else { "Selecionar showroom" })).clicked() {
+                                self.selected_showroom = (*name).to_owned();
+                                self.status_message = format!("Showroom selecionado: {}", name);
+                            }
                         });
                     }
                 });
@@ -1044,10 +1047,10 @@ impl GcLauncherApp {
                     Self::card(&mut cols[1], |ui| {
                         ui.heading(RichText::new("Detalhes do ambiente").size(15.0));
                         ui.separator();
-                        info_row(ui, "Showroom", "Aguardando indexação");
+                        info_row(ui, "Showroom", &self.selected_showroom);
                         info_row(ui, "Autor", "—");
                         info_row(ui, "Diretório", "content/showroom");
-                        info_row(ui, "Estado", "Não selecionado");
+                        info_row(ui, "Estado", "Seleção local · prévia 3D indisponível");
                         ui.add_space(8.0);
                         ui.label(RichText::new("Os ambientes serão descobertos na pasta de showrooms da instalação.").size(10.0).color(MUTED));
                     });
