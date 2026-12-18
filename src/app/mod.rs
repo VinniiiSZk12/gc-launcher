@@ -1307,13 +1307,10 @@ impl eframe::App for GcLauncherApp {
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.add_space(8.0);
-                    ui.label(RichText::new("CM").strong().size(21.0).color(ACCENT));
+                    ui.label(RichText::new("GC").strong().size(21.0).color(ACCENT));
                     ui.separator();
                     let nav = [
                         (Page::Drive, "DRIVE"),
-                        (Page::Home, "LAP TIMES"),
-                        (Page::Home, "RESULTS"),
-                        (Page::Home, "MEDIA"),
                         (Page::Cars, "CONTENT"),
                         (Page::Downloads, "DOWNLOADS"),
                         (Page::Settings, "CM SETTINGS"),
@@ -1329,6 +1326,12 @@ impl eframe::App for GcLauncherApp {
                                 .stroke(if selected { Stroke::new(1.0, ACCENT) } else { Stroke::NONE }),
                         ).clicked() {
                             self.page = page;
+                            match label {
+                                "AC SETTINGS" => self.settings_page = SettingsPage::Assetto,
+                                "CSP SETTINGS" => self.settings_page = SettingsPage::Csp,
+                                "CM SETTINGS" => self.settings_page = SettingsPage::General,
+                                _ => {}
+                            }
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
