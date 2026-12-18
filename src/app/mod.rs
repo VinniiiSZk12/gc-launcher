@@ -1366,8 +1366,13 @@ impl GcLauncherApp {
                                 ui.checkbox(&mut self.drive_penalties, "Penalties");
                             }
                             4 => {
-                                ui.label(RichText::new("TRAFFIC DENSITY").size(9.0).strong().color(MUTED));
-                                ui.add(egui::Slider::new(&mut self.drive_density, 0.0..=100.0).show_value(true).suffix("%"));
+                                if self.drive_manual_grid {
+                                    ui.label(RichText::new(format!("MANUAL TRAFFIC GRID · {} CARS", self.drive_opponents_grid.len())).size(9.0).strong().color(MUTED));
+                                    ui.label(RichText::new("Traffic density is replaced by the custom roster.").size(9.0).color(MUTED));
+                                } else {
+                                    ui.label(RichText::new("TRAFFIC DENSITY").size(9.0).strong().color(MUTED));
+                                    ui.add(egui::Slider::new(&mut self.drive_density, 0.0..=100.0).show_value(true).suffix("%"));
+                                }
                                 ui.label(RichText::new("SESSION DURATION").size(9.0).strong().color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.drive_session_duration, 1.0..=180.0).show_value(true).suffix(" min"));
                             }
