@@ -1124,10 +1124,13 @@ impl GcLauncherApp {
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
+        let mut setup_car_ids = self.drive_opponents_grid.iter()
+            .map(|opponent| opponent.car_id.clone()).collect::<HashSet<_>>();
+        setup_car_ids.insert(self.selected_car.clone());
         let mut opponent_setup_options = HashMap::new();
-        for car in &car_options {
-            let setups = self.cached_setups_for_car(&car.id);
-            opponent_setup_options.insert(car.id.clone(), setups);
+        for car_id in setup_car_ids {
+            let setups = self.cached_setups_for_car(&car_id);
+            opponent_setup_options.insert(car_id, setups);
         }
         let track_options = self.tracks_cache.clone();
         let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
