@@ -18,6 +18,8 @@ enum Page { Home, Drive, Cars, Tracks, Content, Weather, Showrooms, Apps, Downlo
 enum SettingsPage { General, Assetto, Controls, Video, Audio, Csp, Content, Developer }
 fn default_race_laps() -> u32 { 5 }
 fn default_session_duration() -> f32 { 20.0 }
+fn default_weekend_practice_duration() -> f32 { 10.0 }
+fn default_weekend_qualifying_duration() -> f32 { 15.0 }
 fn default_ai_level() -> f32 { 90.0 }
 fn default_ai_level_min() -> f32 { 85.0 }
 fn default_aggression_min() -> f32 { 0.0 }
@@ -59,6 +61,10 @@ struct QuickDrivePreset {
     laps: u32,
     #[serde(default = "default_session_duration")]
     session_duration: f32,
+    #[serde(default = "default_weekend_practice_duration")]
+    weekend_practice_duration: f32,
+    #[serde(default = "default_weekend_qualifying_duration")]
+    weekend_qualifying_duration: f32,
     #[serde(default = "default_ai_level")]
     ai_level: f32,
     #[serde(default = "default_ai_level_min")]
@@ -119,7 +125,8 @@ pub struct GcLauncherApp {
     drive_time: f32, drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
-    drive_laps: u32, drive_session_duration: f32, drive_ai_level: f32, drive_ai_level_min: f32,
+    drive_laps: u32, drive_session_duration: f32, drive_weekend_practice_duration: f32,
+    drive_weekend_qualifying_duration: f32, drive_ai_level: f32, drive_ai_level_min: f32,
     drive_aggression_min: f32, drive_jump_start_penalty: String,
     drive_ghost_car: bool, drive_do_not_record_ghost: bool, drive_ghost_advantage: f32,
     drive_manual_grid: bool, drive_random_position: bool, drive_opponents_grid: Vec<QuickDriveOpponent>,
@@ -141,7 +148,7 @@ impl GcLauncherApp {
             crate::core::content::scan_tracks(&ac.root.join("content").join("tracks")),
         )).unwrap_or_default();
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
-        let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(7);
+        let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(8);
         let drive_presets = saved_value("gc.drive_presets").and_then(|value| serde_json::from_str::<Vec<QuickDrivePreset>>(&value).ok()).unwrap_or_default();
         let selected_drive_preset = saved_value("gc.selected_drive_preset")
             .and_then(|value| value.parse::<usize>().ok())
@@ -182,6 +189,8 @@ impl GcLauncherApp {
             drive_aggression: saved_f32("gc.drive_aggression", 50.0), drive_density: saved_f32("gc.drive_density", 80.0),
             drive_laps: saved_value("gc.drive_laps").and_then(|value| value.parse::<u32>().ok()).unwrap_or(5).clamp(1, 100),
             drive_session_duration: saved_f32("gc.drive_session_duration", 20.0).clamp(1.0, 180.0),
+            drive_weekend_practice_duration: saved_f32("gc.drive_weekend_practice_duration", 10.0).clamp(1.0, 180.0),
+            drive_weekend_qualifying_duration: saved_f32("gc.drive_weekend_qualifying_duration", 15.0).clamp(1.0, 180.0),
             drive_ai_level: saved_f32("gc.drive_ai_level", 90.0).clamp(0.0, 100.0),
             drive_ai_level_min: saved_f32("gc.drive_ai_level_min", 85.0).clamp(0.0, 100.0),
             drive_aggression_min: saved_f32("gc.drive_aggression_min", 0.0).clamp(0.0, 100.0),
@@ -781,6 +790,8 @@ impl GcLauncherApp {
             selected_track: self.selected_track.clone(),
             selected_layout: self.selected_layout.clone(),
             session: self.session, laps: self.drive_laps, session_duration: self.drive_session_duration,
+            weekend_practice_duration: self.drive_weekend_practice_duration,
+            weekend_qualifying_duration: self.drive_weekend_qualifying_duration,
             ai_level: self.drive_ai_level, ai_level_min: self.drive_ai_level_min,
             aggression_min: self.drive_aggression_min, jump_start_penalty: self.drive_jump_start_penalty.clone(),
             manual_grid: self.drive_manual_grid, random_starting_position: self.drive_random_position,
@@ -805,9 +816,11 @@ impl GcLauncherApp {
         self.selected_skin = preset.selected_skin.clone();
         self.selected_track = preset.selected_track.clone();
         self.selected_layout = preset.selected_layout.clone();
-        self.session = preset.session.min(7);
+        self.session = preset.session.min(8);
         self.drive_laps = preset.laps.clamp(1, 100);
         self.drive_session_duration = preset.session_duration.clamp(1.0, 180.0);
+        self.drive_weekend_practice_duration = preset.weekend_practice_duration.clamp(1.0, 180.0);
+        self.drive_weekend_qualifying_duration = preset.weekend_qualifying_duration.clamp(1.0, 180.0);
         self.drive_ai_level = preset.ai_level.clamp(0.0, 100.0);
         self.drive_ai_level_min = preset.ai_level_min.clamp(0.0, self.drive_ai_level);
         self.drive_jump_start_penalty = preset.jump_start_penalty.clone();
@@ -1023,7 +1036,7 @@ impl GcLauncherApp {
                     egui::ComboBox::from_id_source("qd_more_modes")
                         .selected_text("MORE")
                         .show_ui(ui, |ui| {
-                            for (index, label) in [(4, "Track Day"), (5, "Drift"), (6, "Drag"), (7, "Time Attack"), (1, "Qualifying")] {
+                            for (index, label) in [(4, "Track Day"), (5, "Drift"), (6, "Drag"), (7, "Time Attack"), (1, "Qualifying"), (8, "Race Weekend")] {
                                 if ui.selectable_label(self.session == index, label).clicked() { self.session = index; }
                             }
                         });
@@ -1035,7 +1048,7 @@ impl GcLauncherApp {
                 ui.add_space(7.0);
                 ui.separator();
                 ui.add_space(12.0);
-                let session_name = ["Practice", "Qualifying", "Race", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"][self.session.min(7)];
+                let session_name = ["Practice", "Qualifying", "Race", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack", "Race Weekend"][self.session.min(8)];
                 ui.label(RichText::new(session_name).size(17.0).strong().color(TEXT));
                 ui.label(RichText::new("SESSION SETTINGS").size(9.0).strong().color(MUTED));
                 ui.add_space(12.0);
@@ -1054,7 +1067,7 @@ impl GcLauncherApp {
                                     }
                                 });
                             }
-                            2 => {
+                            2 | 8 => {
                                 if self.drive_manual_grid {
                                     ui.label(RichText::new(format!("MANUAL GRID · {} OPPONENTS", self.drive_opponents_grid.len())).size(9.0).strong().color(MUTED));
                                     ui.label(RichText::new("Opponent count is controlled by the roster below.").size(9.0).color(MUTED));
@@ -1071,6 +1084,12 @@ impl GcLauncherApp {
                                 ui.add_enabled_ui(!self.drive_random_position, |ui| {
                                     ui.add(egui::Slider::new(&mut self.drive_position, 1.0..=grid_limit).show_value(true));
                                 });
+                                if self.session == 8 {
+                                    ui.label(RichText::new("PRACTICE DURATION").size(9.0).strong().color(MUTED));
+                                    ui.add(egui::Slider::new(&mut self.drive_weekend_practice_duration, 1.0..=180.0).show_value(true).suffix(" min"));
+                                    ui.label(RichText::new("QUALIFYING DURATION").size(9.0).strong().color(MUTED));
+                                    ui.add(egui::Slider::new(&mut self.drive_weekend_qualifying_duration, 1.0..=180.0).show_value(true).suffix(" min"));
+                                }
                                 ui.label(RichText::new("RACE LAPS").size(9.0).strong().color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.drive_laps, 1..=100).show_value(true).suffix(" laps"));
                                 ui.label(RichText::new("AI STRENGTH RANGE").size(9.0).strong().color(MUTED));
@@ -1117,7 +1136,7 @@ impl GcLauncherApp {
                         ui.label(RichText::new("RESTRICTOR").size(9.0).strong().color(MUTED));
                         ui.add(egui::Slider::new(&mut self.drive_restrictor, 0.0..=100.0).show_value(true).suffix("%"));
                         ui.add_space(8.0);
-                        if self.session == 2 {
+                        if self.session == 2 || self.session == 8 {
                             ui.label(RichText::new("AI AGGRESSION RANGE").size(9.0).strong().color(MUTED));
                             let aggression_max = self.drive_aggression;
                             ui.add(egui::Slider::new(&mut self.drive_aggression_min, 0.0..=aggression_max).show_value(true).text("Min"));
@@ -1129,7 +1148,7 @@ impl GcLauncherApp {
             });
         });
 
-        if self.session == 2 {
+        if self.session == 2 || self.session == 8 {
             ui.add_space(10.0);
             ui.separator();
             ui.add_space(7.0);
@@ -1904,6 +1923,8 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_density", self.drive_density.to_string());
         storage.set_string("gc.drive_laps", self.drive_laps.to_string());
         storage.set_string("gc.drive_session_duration", self.drive_session_duration.to_string());
+        storage.set_string("gc.drive_weekend_practice_duration", self.drive_weekend_practice_duration.to_string());
+        storage.set_string("gc.drive_weekend_qualifying_duration", self.drive_weekend_qualifying_duration.to_string());
         storage.set_string("gc.drive_ai_level", self.drive_ai_level.to_string());
         storage.set_string("gc.drive_ai_level_min", self.drive_ai_level_min.to_string());
         storage.set_string("gc.drive_aggression_min", self.drive_aggression_min.to_string());
@@ -2110,6 +2131,8 @@ mod quick_drive_tests {
 
         assert_eq!(preset.laps, 5);
         assert_eq!(preset.session_duration, 20.0);
+        assert_eq!(preset.weekend_practice_duration, 10.0);
+        assert_eq!(preset.weekend_qualifying_duration, 15.0);
         assert_eq!(preset.ai_level, 90.0);
         assert_eq!(preset.ai_level_min, 85.0);
         assert_eq!(preset.aggression_min, 0.0);
