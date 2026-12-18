@@ -64,6 +64,11 @@ fn id_value(value: &str, fallback: &str) -> String {
     if cleaned.is_empty() { fallback.to_owned() } else { cleaned }
 }
 
+pub fn safe_content_id(value: &str) -> String {
+    let cleaned = id_value(value, "");
+    if cleaned == "." || cleaned == ".." || cleaned != value { String::new() } else { cleaned }
+}
+
 fn text_value(value: &str, max: usize) -> String {
     value.chars().filter(|ch| !ch.is_control() && !matches!(ch, '[' | ']' | '='))
         .take(max).collect::<String>()

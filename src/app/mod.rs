@@ -371,12 +371,13 @@ impl GcLauncherApp {
         self.status_message = self.status.clone();
     }
 
-    fn cached_setups_for_car(&mut self, car_id: &str) -> Vec<String> {
-        if let Some(setups) = self.setup_cache.get(car_id) {
+    fn cached_setups_for_car(&mut self, car_id: &str, track_id: &str) -> Vec<String> {
+        let key = format!("{car_id}/{track_id}");
+        if let Some(setups) = self.setup_cache.get(&key) {
             return setups.clone();
         }
-        let setups = self.available_setups_for_car(car_id);
-        self.setup_cache.insert(car_id.to_owned(), setups.clone());
+        let setups = self.available_setups_for_car(car_id, track_id);
+        self.setup_cache.insert(key, setups.clone());
         setups
     }
 
@@ -1053,7 +1054,7 @@ impl GcLauncherApp {
         let mut setup_car_ids = self.drive_opponents_grid.iter().map(|opponent| opponent.car_id.clone()).collect::<HashSet<_>>();
         setup_car_ids.insert(car.id.clone());
         let setup_options_by_car = setup_car_ids.into_iter()
-            .map(|car_id| { let setups = self.available_setups_for_car(&car_id); (car_id, setups) })
+            .map(|car_id| { let setups = self.available_setups_for_car(&car_id, &track.id); (car_id, setups) })
             .collect::<HashMap<_, _>>();
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.subsec_nanos() as usize).unwrap_or(0);
@@ -1227,20 +1228,31 @@ impl GcLauncherApp {
         }
     }
 
-    fn available_setups_for_car(&self, car_id: &str) -> Vec<String> {
+    fn available_setups_for_car(&self, car_id: &str, track_id: &str) -> Vec<String> {
         let profile = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
             .map(PathBuf::from);
         let Some(profile) = profile else { return Vec::new(); };
-        let directory = profile.join("Documents").join("Assetto Corsa").join("setups").join(car_id);
-        let mut setups = std::fs::read_dir(directory).ok().into_iter().flatten()
-            .filter_map(Result::ok)
-            .filter(|entry| entry.file_type().map(|kind| kind.is_file()).unwrap_or(false))
-            .filter_map(|entry| {
+        let safe_car = crate::core::quick_drive::safe_content_id(car_id);
+        let safe_track = crate::core::quick_drive::safe_content_id(track_id);
+        if safe_car.is_empty() || safe_track.is_empty() { return Vec::new(); }
+        let car_directory = profile.join("Documents").join("Assetto Corsa").join("setups").join(safe_car);
+        let directories = [car_directory.join(safe_track), car_directory];
+        let mut setups = Vec::new();
+        for directory in directories {
+            for entry in std::fs::read_dir(directory).ok().into_iter().flatten().filter_map(Result::ok) {
+                if !entry.file_type().map(|kind| kind.is_file()).unwrap_or(false) { continue; }
                 let path = entry.path();
-                (path.extension().and_then(|extension| extension.to_str()).map(|extension| extension.eq_ignore_ascii_case("ini")).unwrap_or(false))
-                    .then(|| path.file_stem().and_then(|stem| stem.to_str()).map(str::to_owned)).flatten()
-            })
-            .collect::<Vec<_>>();
+                if !path.extension().and_then(|extension| extension.to_str())
+                    .map(|extension| extension.eq_ignore_ascii_case("ini")).unwrap_or(false) {
+                    continue;
+                }
+                if let Some(stem) = path.file_stem().and_then(|stem| stem.to_str()) {
+                    if !setups.iter().any(|value: &String| value.eq_ignore_ascii_case(stem)) {
+                        setups.push(stem.to_owned());
+                    }
+                }
+            }
+        }
         setups.sort_by_key(|name| name.to_ascii_lowercase());
         setups
     }
@@ -1252,7 +1264,7 @@ impl GcLauncherApp {
         setup_car_ids.insert(self.selected_car.clone());
         let mut opponent_setup_options = HashMap::new();
         for car_id in setup_car_ids {
-            let setups = self.cached_setups_for_car(&car_id);
+            let setups = self.cached_setups_for_car(&car_id, &self.selected_track);
             opponent_setup_options.insert(car_id, setups);
         }
         let track_options = self.tracks_cache.clone();
@@ -1263,7 +1275,7 @@ impl GcLauncherApp {
         let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_track.clone());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         let selected_setup_car = self.selected_car.clone();
-        let setup_options = self.cached_setups_for_car(&selected_setup_car);
+        let setup_options = self.cached_setups_for_car(&selected_setup_car, &self.selected_track);
         if !self.drive_setup.is_empty() && !setup_options.contains(&self.drive_setup) {
             self.drive_setup.clear();
         }
