@@ -904,13 +904,15 @@ impl GcLauncherApp {
             String::new()
         };
 
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.subsec_nanos() as usize).unwrap_or(0);
         let mut opponents = Vec::new();
         if matches!(self.session, 2 | 4 | 8) {
             if self.drive_manual_grid {
                 for (index, saved) in self.drive_opponents_grid.iter().take(29).enumerate() {
                     let selected = self.cars_cache.iter().find(|entry| entry.id == saved.car_id && entry.enabled).unwrap_or(car);
                     let selected_skin = if saved.random_skin || !selected.variants.iter().any(|value| value == &saved.skin_id) {
-                        selected.variants.get(index % selected.variants.len().max(1)).cloned().unwrap_or_else(|| "default".into())
+                        selected.variants.get((index + seed) % selected.variants.len().max(1)).cloned().unwrap_or_else(|| "default".into())
                     } else {
                         saved.skin_id.clone()
                     };
@@ -933,10 +935,10 @@ impl GcLauncherApp {
                 };
                 let candidates = self.cars_cache.iter().filter(|entry| entry.enabled && entry.id != car.id).collect::<Vec<_>>();
                 for index in 0..count {
-                    let selected = if candidates.is_empty() { car } else { candidates[index % candidates.len()] };
-                    let selected_skin = selected.variants.get(index % selected.variants.len().max(1))
+                    let selected = if candidates.is_empty() { car } else { candidates[(index.wrapping_mul(7).wrapping_add(seed)) % candidates.len()] };
+                    let selected_skin = selected.variants.get((index + seed) % selected.variants.len().max(1))
                         .cloned().unwrap_or_else(|| "default".into());
-                    let variation = ((index * 37) % 101) as f32 / 100.0;
+                    let variation = ((index.wrapping_mul(37).wrapping_add(seed)) % 101) as f32 / 100.0;
                     opponents.push(RaceOpponent {
                         car_id: selected.id.clone(),
                         skin_id: selected_skin,
