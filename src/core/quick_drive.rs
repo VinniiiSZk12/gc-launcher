@@ -36,6 +36,7 @@ pub struct SessionConfig {
     pub player_ballast: f32,
     pub player_restrictor: f32,
     pub time_hours: f32,
+    pub time_multiplier: f32,
     pub ambient_temperature: f32,
     pub wind_speed: f32,
     pub wind_direction: f32,
@@ -270,7 +271,8 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     if config.session != 3 {
         writeln!(output, "\n[GHOST_CAR]\nRECORDING=0\nPLAYING=0\nSECONDS_ADVANTAGE=0\nLOAD=0\nFILE=\nENABLED=0").unwrap();
     }
-    writeln!(output, "\n[LIGHTING]\nSUN_ANGLE={:.2}\nTIME_MULT=1\nCLOUD_SPEED=0.2", sun_angle).unwrap();
+    writeln!(output, "\n[LIGHTING]\nSUN_ANGLE={:.2}\nTIME_MULT={}\nCLOUD_SPEED=0.2",
+        sun_angle, number(config.time_multiplier, 0.1, 60.0)).unwrap();
     let (virtual_laps, max_laps, starting_laps) = if matches!(config.session, 0 | 1 | 2 | 4 | 8) {
         (10, 30, 0)
     } else {
@@ -831,6 +833,7 @@ mod tests {
             jump_start_penalty: "Drive-through".into(), starting_position: 3,
             random_starting_position: false, start_from: "Starting grid".into(),
             player_ballast: 10.0, player_restrictor: 0.0, time_hours: 14.0,
+            time_multiplier: 1.0,
             ambient_temperature: 22.0, wind_speed: 4.0, wind_direction: 180.0,
             weather: "Clear".into(), track_state: "Optimum".into(),
             ghost_car: false, record_ghost: false, ghost_advantage: 0.5,
@@ -873,6 +876,7 @@ mod tests {
         assert!(ini.contains("SETUP=GT3 Sprint"));
         assert!(ini.contains("STARTING_POSITION=2"));
         assert!(ini.contains("SUN_ANGLE=16.00"));
+        assert!(ini.contains("TIME_MULT=1.00"));
         let assists = render_assists_ini(&base_config());
         assert!(assists.contains("ABS=2"));
         assert!(assists.contains("TRACTION_CONTROL=0"));
@@ -903,6 +907,15 @@ mod tests {
         assert!(ini.contains("AUTO_BRAKE=1"));
         assert!(ini.contains("AUTO_SHIFTER=1"));
         assert!(ini.contains("SLIPSTREAM=0"));
+    }
+
+    #[test]
+    fn lighting_time_multiplier_is_clamped_and_serialized() {
+        let mut config = base_config();
+        config.time_multiplier = 12.5;
+        assert!(render_race_ini(&config).unwrap().contains("TIME_MULT=12.50"));
+        config.time_multiplier = 100.0;
+        assert!(render_race_ini(&config).unwrap().contains("TIME_MULT=60.00"));
     }
 
     #[test]
