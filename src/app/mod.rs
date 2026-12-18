@@ -317,7 +317,7 @@ impl GcLauncherApp {
             let matches_filter = match self.content_tab {
                 0 | 1 => true,
                 2 => false,
-                3 => self.favorite_items.iter().any(|favorite| favorite == id),
+                3 => self.favorite_items.iter().any(|favorite| favorite.as_str() == *id),
                 4 => false,
                 _ => true,
             };
@@ -351,9 +351,9 @@ impl GcLauncherApp {
                             if cars { self.selected_car = (*id).to_owned(); } else { self.selected_track = (*id).to_owned(); }
                             self.status_message = format!("Item selecionado: {id}");
                         }
-                        let is_favorite = self.favorite_items.iter().any(|favorite| favorite == id);
+                        let is_favorite = self.favorite_items.iter().any(|favorite| favorite.as_str() == *id);
                         if ui.small_button(if is_favorite { "★" } else { "☆" }).clicked() {
-                            if is_favorite { self.favorite_items.retain(|favorite| favorite != id); }
+                            if is_favorite { self.favorite_items.retain(|favorite| favorite.as_str() != *id); }
                             else { self.favorite_items.push((*id).to_owned()); }
                         }
                     });
