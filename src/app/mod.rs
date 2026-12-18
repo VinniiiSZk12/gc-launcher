@@ -822,7 +822,11 @@ impl GcLauncherApp {
                         ui.label(RichText::new("TIME").size(9.0).strong().color(MUTED));
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(format!("{:02.0}:00", self.drive_time)).size(17.0).strong().color(TEXT));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("↻"); });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.small_button("↻").on_hover_text("Restaurar horário padrão").clicked() {
+                                    self.drive_time = 14.0;
+                                }
+                            });
                         });
                         ui.add(egui::Slider::new(&mut self.drive_time, 0.0..=24.0).show_value(false));
                         ui.add_space(7.0);
@@ -844,7 +848,11 @@ impl GcLauncherApp {
                         ui.label(RichText::new("TEMPERATURE").size(9.0).strong().color(MUTED));
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(format!("{:.0} °C", self.drive_temperature)).size(17.0).strong().color(TEXT));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("↻"); });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.small_button("↻").on_hover_text("Restaurar temperatura padrão").clicked() {
+                                    self.drive_temperature = 22.0;
+                                }
+                            });
                         });
                         ui.add(egui::Slider::new(&mut self.drive_temperature, 0.0..=40.0).show_value(false));
                         ui.add_space(7.0);
@@ -980,13 +988,22 @@ impl GcLauncherApp {
                     self.apply_drive_preset(&preset);
                 }
             }
-            if ui.button("Save preset").clicked() {
+            if ui.button("Save preset").on_hover_text("Salvar a configuração atual como um novo preset").clicked() {
                 let index = self.drive_presets.len();
                 let preset = self.snapshot_drive_preset(format!("Preset {}", index + 1));
                 self.drive_presets.push(preset);
                 self.selected_drive_preset = Some(index);
+                self.status_message = format!("Preset {} salvo.", index + 1);
             }
-            let _ = ui.button("Share");
+            if ui.add_enabled(self.selected_drive_preset.is_some(), egui::Button::new("Delete preset")).clicked() {
+                if let Some(index) = self.selected_drive_preset {
+                    if index < self.drive_presets.len() {
+                        let removed = self.drive_presets.remove(index);
+                        self.status_message = format!("Preset \"{}\" removido.", removed.name);
+                    }
+                }
+                self.selected_drive_preset = None;
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.add_sized([104.0, 31.0], egui::Button::new(RichText::new("▶  GO").strong()).fill(ACCENT)).clicked() {
                     self.status_message = "A criação da sessão ainda não está conectada ao Assetto Corsa.".into();
