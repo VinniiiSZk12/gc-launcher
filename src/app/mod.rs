@@ -143,6 +143,15 @@ impl GcLauncherApp {
             .unwrap_or_default();
         let saved_f32 = |key: &str, default: f32| saved_value(key).and_then(|value| value.parse::<f32>().ok()).unwrap_or(default);
         let saved_bool = |key: &str, default: bool| saved_value(key).and_then(|value| value.parse::<bool>().ok()).unwrap_or(default);
+        let drive_manual_grid = saved_bool("gc.drive_manual_grid", false);
+        let drive_opponents_grid = saved_value("gc.drive_opponents_grid")
+            .and_then(|value| serde_json::from_str::<Vec<QuickDriveOpponent>>(&value).ok())
+            .unwrap_or_default();
+        let drive_opponents = if drive_manual_grid {
+            drive_opponents_grid.len().min(29) as f32
+        } else {
+            saved_f32("gc.drive_opponents", 19.0).clamp(1.0, 29.0)
+        };
         Self {
             installation, cars_cache, tracks_cache, status, page: Page::Drive, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Conditions, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
@@ -160,7 +169,7 @@ impl GcLauncherApp {
             drive_time: saved_f32("gc.drive_time", 14.0), drive_temperature: saved_f32("gc.drive_temperature", 22.0),
             drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0), drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
             drive_ballast: saved_f32("gc.drive_ballast", 0.0), drive_restrictor: saved_f32("gc.drive_restrictor", 0.0),
-            drive_opponents: saved_f32("gc.drive_opponents", 19.0), drive_position: saved_f32("gc.drive_position", 1.0),
+            drive_opponents, drive_position: saved_f32("gc.drive_position", 1.0),
             drive_aggression: saved_f32("gc.drive_aggression", 50.0), drive_density: saved_f32("gc.drive_density", 80.0),
             drive_laps: saved_value("gc.drive_laps").and_then(|value| value.parse::<u32>().ok()).unwrap_or(5).clamp(1, 100),
             drive_session_duration: saved_f32("gc.drive_session_duration", 20.0).clamp(1.0, 180.0),
@@ -171,10 +180,8 @@ impl GcLauncherApp {
             drive_ghost_car: saved_bool("gc.drive_ghost_car", false),
             drive_do_not_record_ghost: saved_bool("gc.drive_do_not_record_ghost", false),
             drive_ghost_advantage: saved_f32("gc.drive_ghost_advantage", 0.5).clamp(0.0, 5.0),
-            drive_manual_grid: saved_bool("gc.drive_manual_grid", false),
-            drive_opponents_grid: saved_value("gc.drive_opponents_grid")
-                .and_then(|value| serde_json::from_str::<Vec<QuickDriveOpponent>>(&value).ok())
-                .unwrap_or_default(),
+            drive_manual_grid,
+            drive_opponents_grid,
             drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "Clear".into()),
             drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
             drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
