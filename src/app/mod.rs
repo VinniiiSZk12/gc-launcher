@@ -23,6 +23,7 @@ fn default_ai_level_min() -> f32 { 85.0 }
 fn default_aggression_min() -> f32 { 0.0 }
 fn default_jump_start_penalty() -> String { "Disabled".into() }
 fn default_ghost_advantage() -> f32 { 0.5 }
+fn default_random_skin() -> bool { true }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct QuickDriveOpponent {
@@ -30,6 +31,12 @@ struct QuickDriveOpponent {
     car_id: String,
     #[serde(default)]
     driver_name: String,
+    #[serde(default)]
+    nationality: String,
+    #[serde(default)]
+    skin_id: String,
+    #[serde(default = "default_random_skin")]
+    random_skin: bool,
     #[serde(default = "default_ai_level")]
     ai_level: f32,
     #[serde(default = "default_ai_level")]
@@ -1133,6 +1140,9 @@ impl GcLauncherApp {
                                     self.drive_opponents_grid.push(QuickDriveOpponent {
                                         car_id,
                                         driver_name: format!("AI Driver {number}"),
+                                        nationality: String::new(),
+                                        skin_id: String::new(),
+                                        random_skin: true,
                                         ai_level: self.drive_ai_level,
                                         aggression: self.drive_aggression,
                                         ballast: 0.0,
@@ -1154,27 +1164,47 @@ impl GcLauncherApp {
                                     let current_car_name = car_options.iter().find(|car| car.id == opponent.car_id)
                                         .map(|car| car.name.clone()).unwrap_or_else(|| opponent.car_id.clone());
                                     egui::ComboBox::from_id_source(("qd_opponent_car", index))
-                                        .width(190.0)
+                                        .width(175.0)
                                         .selected_text(if current_car_name.is_empty() { "Select car" } else { &current_car_name })
                                         .show_ui(ui, |ui| {
                                             for car in &car_options {
-                                                ui.selectable_value(&mut opponent.car_id, car.id.clone(), &car.name);
+                                                if ui.selectable_value(&mut opponent.car_id, car.id.clone(), &car.name).changed() {
+                                                    opponent.skin_id.clear();
+                                                    opponent.random_skin = true;
+                                                }
                                             }
                                         });
-                                    ui.add_sized([150.0, 22.0], egui::TextEdit::singleline(&mut opponent.driver_name).hint_text("Driver name"));
+                                    let current_skins = car_options.iter().find(|car| car.id == opponent.car_id)
+                                        .map(|car| car.variants.clone()).unwrap_or_default();
+                                    egui::ComboBox::from_id_source(("qd_opponent_skin", index))
+                                        .width(125.0)
+                                        .selected_text(if opponent.random_skin { "Random skin" } else { current_skins.iter().find(|skin| **skin == opponent.skin_id).map(String::as_str).unwrap_or("Select skin") })
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(&mut opponent.random_skin, true, "Random skin");
+                                            for skin in &current_skins {
+                                                if ui.selectable_label(!opponent.random_skin && opponent.skin_id == *skin, skin).clicked() {
+                                                    opponent.skin_id = skin.clone();
+                                                    opponent.random_skin = false;
+                                                }
+                                            }
+                                        });
+                                    ui.add_sized([125.0, 22.0], egui::TextEdit::singleline(&mut opponent.driver_name).hint_text("Driver name"));
+                                    ui.add_sized([75.0, 22.0], egui::TextEdit::singleline(&mut opponent.nationality).hint_text("Country"));
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                         if ui.small_button("✕").on_hover_text("Remove opponent").clicked() {
                                             remove_opponent = Some(index);
                                         }
                                     });
                                 });
-                                ui.columns(3, |columns| {
+                                ui.columns(4, |columns| {
                                     columns[0].label(RichText::new("AI STRENGTH").size(8.0).color(MUTED));
                                     columns[0].add(egui::Slider::new(&mut opponent.ai_level, 0.0..=100.0).show_value(true));
                                     columns[1].label(RichText::new("AGGRESSION").size(8.0).color(MUTED));
                                     columns[1].add(egui::Slider::new(&mut opponent.aggression, 0.0..=100.0).show_value(true));
                                     columns[2].label(RichText::new("BALLAST").size(8.0).color(MUTED));
                                     columns[2].add(egui::Slider::new(&mut opponent.ballast, 0.0..=200.0).show_value(true).suffix(" kg"));
+                                    columns[3].label(RichText::new("RESTRICTOR").size(8.0).color(MUTED));
+                                    columns[3].add(egui::Slider::new(&mut opponent.restrictor, 0.0..=100.0).show_value(true).suffix("%"));
                                 });
                             });
                         }
@@ -2070,6 +2100,9 @@ mod quick_drive_tests {
             QuickDriveOpponent {
                 car_id: "ks_ferrari_sf15t".into(),
                 driver_name: "AI Driver 1".into(),
+                nationality: "ITA".into(),
+                skin_id: "red".into(),
+                random_skin: false,
                 ai_level: 96.0,
                 aggression: 72.0,
                 ballast: 15.0,
@@ -2078,6 +2111,9 @@ mod quick_drive_tests {
             QuickDriveOpponent {
                 car_id: "ks_mercedes_amg_gt3".into(),
                 driver_name: "AI Driver 2".into(),
+                nationality: "GBR".into(),
+                skin_id: String::new(),
+                random_skin: true,
                 ai_level: 88.0,
                 aggression: 54.0,
                 ballast: 0.0,
@@ -2092,6 +2128,9 @@ mod quick_drive_tests {
         assert_eq!(restored.len(), 2);
         assert_eq!(restored[0].car_id, "ks_ferrari_sf15t");
         assert_eq!(restored[0].driver_name, "AI Driver 1");
+        assert_eq!(restored[0].nationality, "ITA");
+        assert_eq!(restored[0].skin_id, "red");
+        assert!(!restored[0].random_skin);
         assert_eq!(restored[0].ai_level, 96.0);
         assert_eq!(restored[0].aggression, 72.0);
         assert_eq!(restored[0].ballast, 15.0);
