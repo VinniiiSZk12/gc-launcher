@@ -14,13 +14,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Install stable Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # pinned commit
 
       - name: Cache Cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # pinned commit
 
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -29,7 +31,7 @@ jobs:
         run: cargo build --release --target x86_64-pc-windows-msvc
 
       - name: Upload executable
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: gc-launcher-windows-x64
           path: target/x86_64-pc-windows-msvc/release/gc-launcher.exe

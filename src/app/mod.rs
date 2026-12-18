@@ -60,14 +60,11 @@ impl eframe::App for GcLauncherApp {
                     ui.label("LAUNCHER");
                     ui.separator();
                     ui.label("Assetto Corsa");
-                    ui.with_layout(
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            if ui.button("Atualizar detecção").clicked() {
-                                self.refresh_detection();
-                            }
-                        },
-                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Atualizar detecção").clicked() {
+                            self.refresh_detection();
+                        }
+                    });
                 });
             });
 
@@ -84,21 +81,11 @@ impl eframe::App for GcLauncherApp {
 
                 ui.add_space(16.0);
                 ui.heading("Jogar");
-                Self::nav_button(
-                    ui,
-                    &mut self.selected_page,
-                    Page::QuickDrive,
-                    "Quick Drive",
-                );
+                Self::nav_button(ui, &mut self.selected_page, Page::QuickDrive, "Quick Drive");
 
                 ui.add_space(16.0);
                 ui.heading("Launcher");
-                Self::nav_button(
-                    ui,
-                    &mut self.selected_page,
-                    Page::Settings,
-                    "Configurações",
-                );
+                Self::nav_button(ui, &mut self.selected_page, Page::Settings, "Configurações");
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.separator();
@@ -117,7 +104,9 @@ impl eframe::App for GcLauncherApp {
                 }
                 Page::Tracks => {
                     ui.heading("Pistas");
-                    ui.label("A biblioteca de pistas e layouts será implementada na próxima etapa.");
+                    ui.label(
+                        "A biblioteca de pistas e layouts será implementada na próxima etapa.",
+                    );
                 }
                 Page::QuickDrive => {
                     ui.heading("Quick Drive");
