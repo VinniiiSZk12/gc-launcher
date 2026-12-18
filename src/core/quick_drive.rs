@@ -106,11 +106,11 @@ pub fn render_assists_ini(config: &SessionConfig) -> String {
         "[ASSISTS]\nIDEAL_LINE={}\nAUTO_BLIP={}\nSTABILITY_CONTROL={}\nAUTO_BRAKE={}\nAUTO_SHIFTER={}\nABS={}\nTRACTION_CONTROL={}\nAUTO_CLUTCH={}\nVISUALDAMAGE={}\nDAMAGE={}\nFUEL_RATE={}\nTYRE_WEAR={}\nTYRE_BLANKETS={}\nSLIPSTREAM={}\n",
         u8::from(config.ideal_line),
         u8::from(config.auto_blip),
-        number(config.stability_control, 0.0, 100.0),
+        config.stability_control.clamp(0.0, 100.0).round() as u8,
         u8::from(config.auto_brake),
         u8::from(config.auto_shifter),
-        if config.abs { 2 } else { 0 },
-        if config.traction_control { 2 } else { 0 },
+        if config.abs { 1 } else { 0 },
+        if config.traction_control { 1 } else { 0 },
         u8::from(config.auto_clutch),
         u8::from(config.damage),
         if config.damage { 100 } else { 0 },
@@ -901,12 +901,12 @@ mod tests {
         assert!(ini.contains("SUN_ANGLE=16.00"));
         assert!(ini.contains("TIME_MULT=1.00"));
         let assists = render_assists_ini(&base_config());
-        assert!(assists.contains("ABS=2"));
+        assert!(assists.contains("ABS=1"));
         assert!(assists.contains("TRACTION_CONTROL=0"));
         assert!(assists.contains("AUTO_CLUTCH=1"));
         assert!(assists.contains("IDEAL_LINE=0"));
         assert!(assists.contains("AUTO_BLIP=0"));
-        assert!(assists.contains("STABILITY_CONTROL=0.00"));
+        assert!(assists.contains("STABILITY_CONTROL=0"));
         assert!(assists.contains("AUTO_BRAKE=0"));
         assert!(assists.contains("AUTO_SHIFTER=0"));
         assert!(assists.contains("SLIPSTREAM=1"));
@@ -936,7 +936,7 @@ mod tests {
         let ini = render_assists_ini(&config);
         assert!(ini.contains("IDEAL_LINE=1"));
         assert!(ini.contains("AUTO_BLIP=1"));
-        assert!(ini.contains("STABILITY_CONTROL=55.50"));
+        assert!(ini.contains("STABILITY_CONTROL=56"));
         assert!(ini.contains("AUTO_BRAKE=1"));
         assert!(ini.contains("AUTO_SHIFTER=1"));
         assert!(ini.contains("SLIPSTREAM=0"));
