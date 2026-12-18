@@ -145,7 +145,24 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     let sun_angle = 16.0 * (seconds - 46800.0) / 3600.0;
     let ambient = if config.ambient_temperature.is_finite() { config.ambient_temperature.clamp(0.0, 40.0) } else { 22.0 };
     let road = road_temperature(seconds, ambient).clamp(ambient, 60.0);
-    let opponents = if matches!(config.session, 2 | 4 | 6 | 8) { &config.opponents[..] } else { &[] };
+    let mut generated_opponents = if matches!(config.session, 2 | 4 | 6 | 8) {
+        config.opponents.clone()
+    } else {
+        Vec::new()
+    };
+    if config.session == 6 && generated_opponents.is_empty() {
+        generated_opponents.push(Opponent {
+            car_id: car.clone(),
+            skin_id: skin.clone(),
+            driver_name: "Bot".into(),
+            nationality: String::new(),
+            ai_level: 100.0,
+            aggression: 0.0,
+            ballast: 0.0,
+            restrictor: 0.0,
+        });
+    }
+    let opponents = generated_opponents.as_slice();
     let mut output = String::new();
 
     writeln!(output, "[HEADER]\nVERSION=2").unwrap();
