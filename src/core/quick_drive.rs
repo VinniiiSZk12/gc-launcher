@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 pub struct Opponent {
     pub car_id: String,
     pub skin_id: String,
+    pub setup: String,
     pub driver_name: String,
     pub nationality: String,
     pub ai_level: f32,
@@ -155,6 +156,7 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
         generated_opponents.push(Opponent {
             car_id: car.clone(),
             skin_id: skin.clone(),
+            setup: String::new(),
             driver_name: "Bot".into(),
             nationality: String::new(),
             ai_level: 100.0,
@@ -186,10 +188,11 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     for (index, opponent) in opponents.iter().enumerate() {
         let model = id_value(&opponent.car_id, &car);
         let opponent_skin = id_value(&opponent.skin_id, "default");
+        let opponent_setup = id_value(&opponent.setup, "").to_ascii_lowercase();
         let driver = text_value(&opponent.driver_name, 48);
         let nationality = text_value(&opponent.nationality, 32);
-        writeln!(output, "\n[CAR_{}]\nMODEL={}\nMODEL_CONFIG=\nSKIN={}\nSETUP=\nAI_LEVEL={}\nAI_AGGRESSION={}\nDRIVER_NAME={}\nBALLAST={}\nRESTRICTOR={}\nNATIONALITY={}\nNATION_CODE={}",
-            index + 1, model, opponent_skin, number(opponent.ai_level, 0.0, 100.0),
+        writeln!(output, "\n[CAR_{}]\nMODEL={}\nMODEL_CONFIG=\nSKIN={}\nSETUP={}\nAI_LEVEL={}\nAI_AGGRESSION={}\nDRIVER_NAME={}\nBALLAST={}\nRESTRICTOR={}\nNATIONALITY={}\nNATION_CODE={}",
+            index + 1, model, opponent_skin, opponent_setup, number(opponent.ai_level, 0.0, 100.0),
             number(opponent.aggression, 0.0, 100.0), driver,
             number(opponent.ballast, 0.0, 200.0), number(opponent.restrictor, 0.0, 100.0),
             nationality, nationality.chars().take(3).collect::<String>().to_ascii_uppercase()).unwrap();
@@ -419,7 +422,7 @@ mod tests {
             abs: true, traction_control: false, auto_clutch: true,
             fuel: true, tyre_wear: true, damage: true, tyre_blankets: false,
             opponents: vec![Opponent {
-                car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(),
+                car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(), setup: "qualifying".into(),
                 driver_name: "Driver 1".into(), nationality: "DEU".into(),
                 ai_level: 95.0, aggression: 60.0, ballast: 5.0, restrictor: 0.0,
             }],
@@ -437,6 +440,7 @@ mod tests {
         assert!(ini.contains("JUMP_START_PENALTY=2"));
         assert!(ini.contains("[CAR_1]"));
         assert!(ini.contains("MODEL=ks_mercedes_amg_gt3"));
+        assert!(ini.contains("SETUP=qualifying"));
         assert!(ini.contains("STARTING_POSITION=2"));
         assert!(ini.contains("SUN_ANGLE=16.00"));
         let assists = render_assists_ini(&base_config());

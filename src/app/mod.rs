@@ -40,6 +40,8 @@ struct QuickDriveOpponent {
     nationality: String,
     #[serde(default)]
     skin_id: String,
+    #[serde(default)]
+    setup_id: String,
     #[serde(default = "default_random_skin")]
     random_skin: bool,
     #[serde(default = "default_ai_level")]
@@ -909,6 +911,9 @@ impl GcLauncherApp {
             String::new()
         };
 
+        let setup_options_by_car = self.cars_cache.iter()
+            .map(|entry| (entry.id.clone(), self.available_setups_for_car(&entry.id)))
+            .collect::<HashMap<_, _>>();
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.subsec_nanos() as usize).unwrap_or(0);
         let mut opponents = Vec::new();
@@ -921,9 +926,13 @@ impl GcLauncherApp {
                     } else {
                         saved.skin_id.clone()
                     };
+                    let setup = setup_options_by_car.get(&selected.id)
+                        .filter(|setups| setups.iter().any(|value| value == &saved.setup_id))
+                        .map(|_| saved.setup_id.clone()).unwrap_or_default();
                     opponents.push(RaceOpponent {
                         car_id: selected.id.clone(),
                         skin_id: selected_skin,
+                        setup,
                         driver_name: if saved.driver_name.trim().is_empty() { format!("AI Driver {}", index + 1) } else { saved.driver_name.clone() },
                         nationality: saved.nationality.clone(),
                         ai_level: saved.ai_level,
@@ -947,6 +956,7 @@ impl GcLauncherApp {
                     opponents.push(RaceOpponent {
                         car_id: selected.id.clone(),
                         skin_id: selected_skin,
+                        setup: String::new(),
                         driver_name: format!("{} {}", selected.name, index + 1),
                         nationality: String::new(),
                         ai_level: self.drive_ai_level_min + (self.drive_ai_level - self.drive_ai_level_min) * variation,
@@ -966,6 +976,7 @@ impl GcLauncherApp {
             opponents.push(RaceOpponent {
                 car_id: car.id.clone(),
                 skin_id: skin.clone(),
+                setup: String::new(),
                 driver_name: "Bot".into(),
                 nationality: String::new(),
                 ai_level: 100.0,
@@ -1077,6 +1088,9 @@ impl GcLauncherApp {
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
+        let opponent_setup_options = car_options.iter()
+            .map(|car| (car.id.clone(), self.available_setups_for_car(&car.id)))
+            .collect::<HashMap<_, _>>();
         let track_options = self.tracks_cache.clone();
         let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
         let selected_track_entry = track_options.iter().find(|entry| entry.id == self.selected_track);
@@ -1408,6 +1422,7 @@ impl GcLauncherApp {
                                         driver_name: format!("AI Driver {number}"),
                                         nationality: String::new(),
                                         skin_id: String::new(),
+                                        setup_id: String::new(),
                                         random_skin: true,
                                         ai_level: self.drive_ai_level,
                                         aggression: self.drive_aggression,
@@ -1469,6 +1484,7 @@ impl GcLauncherApp {
                                             for car in &car_options {
                                                 if ui.selectable_value(&mut opponent.car_id, car.id.clone(), &car.name).changed() {
                                                     opponent.skin_id.clear();
+                                                    opponent.setup_id.clear();
                                                     opponent.random_skin = true;
                                                 }
                                             }
@@ -1506,7 +1522,7 @@ impl GcLauncherApp {
                                         }
                                     });
                                 });
-                                ui.columns(4, |columns| {
+                                ui.columns(5, |columns| {
                                     columns[0].label(RichText::new("AI STRENGTH").size(8.0).color(MUTED));
                                     columns[0].add(egui::Slider::new(&mut opponent.ai_level, 0.0..=100.0).show_value(true));
                                     columns[1].label(RichText::new("AGGRESSION").size(8.0).color(MUTED));
@@ -1515,6 +1531,17 @@ impl GcLauncherApp {
                                     columns[2].add(egui::Slider::new(&mut opponent.ballast, 0.0..=200.0).show_value(true).suffix(" kg"));
                                     columns[3].label(RichText::new("RESTRICTOR").size(8.0).color(MUTED));
                                     columns[3].add(egui::Slider::new(&mut opponent.restrictor, 0.0..=100.0).show_value(true).suffix("%"));
+                                    columns[4].label(RichText::new("SETUP").size(8.0).color(MUTED));
+                                    let setups = opponent_setup_options.get(&opponent.car_id).cloned().unwrap_or_default();
+                                    egui::ComboBox::from_id_source(("qd_opponent_setup", index))
+                                        .selected_text(if opponent.setup_id.is_empty() { "Default" } else { &opponent.setup_id })
+                                        .width(columns[4].available_width())
+                                        .show_ui(&mut columns[4], |ui| {
+                                            ui.selectable_value(&mut opponent.setup_id, String::new(), "Default");
+                                            for setup in setups {
+                                                ui.selectable_value(&mut opponent.setup_id, setup.clone(), setup);
+                                            }
+                                        });
                                 });
                             });
                         }
@@ -2464,6 +2491,7 @@ mod quick_drive_tests {
             QuickDriveOpponent {
                 car_id: "ks_ferrari_sf15t".into(),
                 driver_name: "AI Driver 1".into(),
+                setup_id: String::new(),
                 nationality: "ITA".into(),
                 skin_id: "red".into(),
                 random_skin: false,
@@ -2475,6 +2503,7 @@ mod quick_drive_tests {
             QuickDriveOpponent {
                 car_id: "ks_mercedes_amg_gt3".into(),
                 driver_name: "AI Driver 2".into(),
+                setup_id: String::new(),
                 nationality: "GBR".into(),
                 skin_id: String::new(),
                 random_skin: true,
