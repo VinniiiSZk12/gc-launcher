@@ -317,11 +317,12 @@ impl GcLauncherApp {
                 crate::core::content::scan_tracks(&directory)
             };
             entries.into_iter().map(|entry| {
+                let layout_count = entry.variants.len().to_string();
                 let meta = if cars {
                     [entry.brand.as_str(), entry.category.as_str(), entry.year.as_str()]
                         .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
                 } else {
-                    [entry.category.as_str(), entry.variants.len().to_string().as_str()]
+                    [entry.category.as_str(), layout_count.as_str()]
                         .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
                 };
                 (entry.name, if meta.is_empty() { entry.id.clone() } else { meta }, entry.id, entry.enabled)
@@ -338,7 +339,7 @@ impl GcLauncherApp {
                 1 => id.starts_with("ks_"),
                 2 => !id.starts_with("ks_"),
                 3 => self.favorite_items.iter().any(|favorite| favorite == id),
-                4 => !enabled,
+                4 => !*enabled,
                 _ => true,
             };
             matches_query && matches_filter
