@@ -18,7 +18,7 @@ enum SettingsPage { General, Assetto, Controls, Video, Audio, Csp, Content, Deve
 enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
-    installation: Option<AcInstallation>, status: String, page: Page,
+    installation: Option<AcInstallation>, cars_cache: Vec<crate::core::content::ContentEntry>, tracks_cache: Vec<crate::core::content::ContentEntry>, status: String, page: Page,
     settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_skin: String, selected_track: String, selected_layout: String, selected_showroom: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
@@ -34,8 +34,12 @@ impl GcLauncherApp {
             Some(found) => (Some(found), "Instalação do Assetto Corsa detectada".to_owned()),
             None => (None, "Assetto Corsa não detectado nesta pasta".to_owned()),
         };
+        let (cars_cache, tracks_cache) = installation.as_ref().map(|ac| (
+            crate::core::content::scan_cars(&ac.root.join("content").join("cars")),
+            crate::core::content::scan_tracks(&ac.root.join("content").join("tracks")),
+        )).unwrap_or_default();
         Self {
-            installation, status, page: Page::Home, settings_page: SettingsPage::General,
+            installation, cars_cache, tracks_cache, status, page: Page::Home, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_skin: "default".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), selected_showroom: "Default showroom".into(), session: 0, dark_mode: true,
@@ -48,6 +52,13 @@ impl GcLauncherApp {
 
     fn refresh_detection(&mut self) {
         self.installation = ac_root::detect();
+        if let Some(installation) = &self.installation {
+            self.cars_cache = crate::core::content::scan_cars(&installation.root.join("content").join("cars"));
+            self.tracks_cache = crate::core::content::scan_tracks(&installation.root.join("content").join("tracks"));
+        } else {
+            self.cars_cache.clear();
+            self.tracks_cache.clear();
+        }
         self.status = if self.installation.is_some() { "Instalação do Assetto Corsa detectada".into() } else { "Assetto Corsa não detectado nesta pasta".into() };
         self.status_message = self.status.clone();
     }
@@ -309,27 +320,21 @@ impl GcLauncherApp {
         });
         ui.add_space(12.0);
         let count = self.installation.as_ref().map(|a| if cars { a.car_count } else { a.track_count }).unwrap_or(0);
-        let examples: Vec<(String, String, String, bool)> = if let Some(installation) = &self.installation {
-            let directory = installation.root.join("content").join(if cars { "cars" } else { "tracks" });
-            let entries = if cars {
-                crate::core::content::scan_cars(&directory)
-            } else {
-                crate::core::content::scan_tracks(&directory)
-            };
-            entries.into_iter().map(|entry| {
-                let layout_count = entry.variants.len().to_string();
-                let meta = if cars {
-                    [entry.brand.as_str(), entry.category.as_str(), entry.year.as_str()]
-                        .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
-                } else {
-                    [entry.category.as_str(), layout_count.as_str()]
-                        .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
-                };
-                (entry.name, if meta.is_empty() { entry.id.clone() } else { meta }, entry.id, entry.enabled)
-            }).collect()
+        let examples: Vec<(String, String, String, bool)> = (if cars {
+            self.cars_cache.clone()
         } else {
-            Vec::new()
-        };
+            self.tracks_cache.clone()
+        }).into_iter().map(|entry| {
+            let layout_count = entry.variants.len().to_string();
+            let meta = if cars {
+                [entry.brand.as_str(), entry.category.as_str(), entry.year.as_str()]
+                    .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
+            } else {
+                [entry.category.as_str(), layout_count.as_str()]
+                    .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
+            };
+            (entry.name, if meta.is_empty() { entry.id.clone() } else { meta }, entry.id, entry.enabled)
+        }).collect();
         let query = (if cars { self.cars_search.trim() } else { self.tracks_search.trim() }).to_lowercase();
         let mut visible: Vec<_> = examples.iter().filter(|(name, meta, id, enabled)| {
             let matches_query = query.is_empty() || name.to_lowercase().contains(&query)
@@ -511,13 +516,8 @@ impl GcLauncherApp {
     }
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
-        let (car_options, track_options) = if let Some(installation) = &self.installation {
-            let cars = crate::core::content::scan_cars(&installation.root.join("content").join("cars"));
-            let tracks = crate::core::content::scan_tracks(&installation.root.join("content").join("tracks"));
-            (cars, tracks)
-        } else {
-            (Vec::new(), Vec::new())
-        };
+        let car_options = self.cars_cache.clone();
+        let track_options = self.tracks_cache.clone();
         let selected_car_skins = car_options.iter()
             .find(|entry| entry.id == self.selected_car)
             .map(|entry| entry.variants.clone()).unwrap_or_default();
