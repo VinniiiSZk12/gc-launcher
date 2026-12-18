@@ -31,6 +31,7 @@ pub struct GcLauncherApp {
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
+    drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
 }
 
@@ -69,6 +70,9 @@ impl GcLauncherApp {
             drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
             drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
             drive_tyre_blankets: saved_bool("gc.drive_tyre_blankets", false),
+            drive_use_custom_data: saved_bool("gc.drive_use_custom_data", true),
+            drive_extended_physics: saved_bool("gc.drive_extended_physics", false),
+            drive_start_from: saved_value("gc.drive_start_from").unwrap_or_else(|| "Pits".into()),
             preview_textures: HashMap::new(), preview_failures: HashSet::new(),
         }
     }
@@ -735,23 +739,11 @@ impl GcLauncherApp {
         ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(Vec2::new(180.0, ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(180.0);
-                ui.label(RichText::new("BEST LAP").size(9.0).strong().color(MUTED));
-                ui.add_space(4.0);
-                ui.label(RichText::new("--:--.---").size(21.0).strong().color(TEXT));
-                ui.label(RichText::new("Selected car · selected track").size(9.0).color(MUTED));
+                ui.label(RichText::new("CAR SETTINGS").size(9.0).strong().color(MUTED));
+                ui.checkbox(&mut self.drive_specific_controls, "Use specific controls");
+                ui.checkbox(&mut self.drive_use_custom_data, "Use unpacked data if available");
+                ui.checkbox(&mut self.drive_extended_physics, "Use extended physics");
                 ui.add_space(12.0);
-                ui.label(RichText::new("BEST LAP ON THIS TRACK").size(9.0).strong().color(MUTED));
-                ui.label(RichText::new("--:--.---").size(16.0).color(TEXT));
-                ui.add_space(14.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Driven in car").size(10.0).color(MUTED));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new("— km").size(10.0).color(TEXT)); });
-                });
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("Driven on track").size(10.0).color(MUTED));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new("— km").size(10.0).color(TEXT)); });
-                });
-                ui.add_space(15.0);
                 ui.separator();
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
@@ -765,9 +757,6 @@ impl GcLauncherApp {
                 ui.checkbox(&mut self.fuel, "Fuel consumption");
                 ui.checkbox(&mut self.damage, "Mechanical damage");
                 ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
-                ui.add_space(8.0);
-                ui.label(RichText::new("CAR-SPECIFIC CONTROLS").size(9.0).strong().color(MUTED));
-                ui.checkbox(&mut self.drive_specific_controls, "Use specific controls");
             });
             ui.add_space(18.0);
             ui.allocate_ui_with_layout(Vec2::new((remaining - 198.0).max(320.0), ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
@@ -804,9 +793,10 @@ impl GcLauncherApp {
                                 ui.checkbox(&mut self.drive_penalties, "Penalties");
                                 ui.add_space(10.0);
                                 ui.label(RichText::new("START FROM").size(9.0).strong().color(MUTED));
-                                egui::ComboBox::from_id_source("qd_start_from").selected_text("Pits").width(ui.available_width()).show_ui(ui, |ui| {
-                                    let _ = ui.selectable_label(true, "Pits");
-                                    let _ = ui.selectable_label(false, "Starting grid");
+                                egui::ComboBox::from_id_source("qd_start_from").selected_text(&self.drive_start_from).width(ui.available_width()).show_ui(ui, |ui| {
+                                    for value in ["Pits", "Starting grid"] {
+                                        ui.selectable_value(&mut self.drive_start_from, value.to_owned(), value);
+                                    }
                                 });
                             }
                             2 => {
@@ -1464,6 +1454,9 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_penalties", self.drive_penalties.to_string());
         storage.set_string("gc.drive_specific_controls", self.drive_specific_controls.to_string());
         storage.set_string("gc.drive_tyre_blankets", self.drive_tyre_blankets.to_string());
+        storage.set_string("gc.drive_use_custom_data", self.drive_use_custom_data.to_string());
+        storage.set_string("gc.drive_extended_physics", self.drive_extended_physics.to_string());
+        storage.set_string("gc.drive_start_from", self.drive_start_from.clone());
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
