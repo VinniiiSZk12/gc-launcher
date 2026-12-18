@@ -30,6 +30,22 @@ fn default_ghost_advantage() -> f32 { 0.5 }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
 
+fn shuffled_indices(length: usize, seed: usize) -> Vec<usize> {
+    let mut indices = (0..length).collect::<Vec<_>>();
+    let mut state = (seed as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    if state == 0 {
+        state = 0xA076_1D64_78BD_642F;
+    }
+    for index in (1..indices.len()).rev() {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let swap_index = (state as usize) % (index + 1);
+        indices.swap(index, swap_index);
+    }
+    indices
+}
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct QuickDriveOpponent {
     #[serde(default)]
@@ -953,8 +969,9 @@ impl GcLauncherApp {
                     self.drive_opponents.round().clamp(if matches!(self.session, 0 | 1) { 0.0 } else { 1.0 }, 29.0) as usize
                 };
                 let candidates = self.cars_cache.iter().filter(|entry| entry.enabled && entry.id != car.id).collect::<Vec<_>>();
+                let candidate_order = shuffled_indices(candidates.len(), seed);
                 for index in 0..count {
-                    let selected = if candidates.is_empty() { car } else { candidates[(index.wrapping_mul(7).wrapping_add(seed)) % candidates.len()] };
+                    let selected = if candidates.is_empty() { car } else { candidates[candidate_order[index % candidate_order.len()]] };
                     let selected_skin = selected.variants.get((index + seed) % selected.variants.len().max(1))
                         .cloned().unwrap_or_else(|| "default".into());
                     let variation = ((index.wrapping_mul(37).wrapping_add(seed)) % 101) as f32 / 100.0;
@@ -2443,7 +2460,18 @@ fn labeled_slider(ui: &mut egui::Ui, label: &str, mut value: f32, range: std::op
 
 #[cfg(test)]
 mod quick_drive_tests {
-    use super::{QuickDriveOpponent, QuickDrivePreset};
+    use super::{shuffled_indices, QuickDriveOpponent, QuickDrivePreset};
+    use std::collections::HashSet;
+
+    #[test]
+    fn generated_opponent_order_contains_each_car_once_before_repeating() {
+        let order = shuffled_indices(7, 12345);
+        assert_eq!(order.len(), 7);
+        assert_eq!(order.iter().copied().collect::<HashSet<_>>().len(), 7);
+        assert!(order.iter().all(|index| *index < 7));
+        assert!(shuffled_indices(0, 12345).is_empty());
+        assert_eq!(shuffled_indices(7, 12345), shuffled_indices(7, 12345));
+    }
 
     #[test]
     fn legacy_presets_receive_defaults_for_new_race_options() {
