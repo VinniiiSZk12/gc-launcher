@@ -1883,5 +1883,8 @@ mod quick_drive_tests {
         assert_eq!(preset.laps, 5);
         assert_eq!(preset.session_duration, 20.0);
         assert_eq!(preset.ai_level, 90.0);
+        assert!(!preset.ghost_car);
+        assert!(!preset.do_not_record_ghost);
+        assert_eq!(preset.ghost_advantage, 0.5);
     }
 }
