@@ -275,7 +275,7 @@ impl GcLauncherApp {
             drive_manual_grid,
             drive_random_position: saved_bool("gc.drive_random_position", false),
             drive_opponents_grid,
-            drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "Clear".into()),
+            drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "3_clear".into()),
             drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
             drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
             drive_tyre_blankets: saved_bool("gc.drive_tyre_blankets", false),
