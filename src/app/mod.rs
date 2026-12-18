@@ -19,7 +19,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
-    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize, favorite_items: Vec<String>,
+    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_track: String, selected_layout: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
@@ -36,7 +36,7 @@ impl GcLauncherApp {
         };
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, favorite_items: Vec::new(), search: String::new(),
+            drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
@@ -286,17 +286,24 @@ impl GcLauncherApp {
                         .selected_text(["Nome", "Identificador", "Categoria"][self.library_sort.min(2)])
                         .width(125.0)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.library_sort, 0, "Nome");
-                            ui.selectable_value(&mut self.library_sort, 1, "Identificador");
-                            ui.selectable_value(&mut self.library_sort, 2, "Categoria");
+                            if cars {
+                                ui.selectable_value(&mut self.cars_sort, 0, "Nome");
+                                ui.selectable_value(&mut self.cars_sort, 1, "Identificador");
+                                ui.selectable_value(&mut self.cars_sort, 2, "Categoria");
+                            } else {
+                                ui.selectable_value(&mut self.tracks_sort, 0, "Nome");
+                                ui.selectable_value(&mut self.tracks_sort, 1, "Identificador");
+                                ui.selectable_value(&mut self.tracks_sort, 2, "Categoria");
+                            }
                         });
                 });
             });
         });
         ui.add_space(10.0);
+        let filter = if cars { &mut self.cars_filter } else { &mut self.tracks_filter };
         ui.horizontal(|ui| {
             for (i, label) in ["Todos", "Oficiais", "Mods", "Favoritos", "Desativados"].iter().enumerate() {
-                if ui.selectable_label(self.content_tab == i, *label).clicked() { self.content_tab = i; }
+                if ui.selectable_label(*filter == i, *label).clicked() { *filter = i; }
             }
         });
         ui.add_space(12.0);
@@ -314,7 +321,7 @@ impl GcLauncherApp {
         let mut visible: Vec<_> = examples.iter().filter(|(name, meta, id)| {
             let matches_query = query.is_empty() || name.to_lowercase().contains(&query)
                 || meta.to_lowercase().contains(&query) || id.to_lowercase().contains(&query);
-            let matches_filter = match self.content_tab {
+            let matches_filter = match if cars { self.cars_filter } else { self.tracks_filter } {
                 0 | 1 => true,
                 2 => false,
                 3 => self.favorite_items.iter().any(|favorite| favorite.as_str() == *id),
@@ -323,7 +330,7 @@ impl GcLauncherApp {
             };
             matches_query && matches_filter
         }).collect();
-        visible.sort_by(|a, b| match self.library_sort {
+        visible.sort_by(|a, b| match if cars { self.cars_sort } else { self.tracks_sort } {
             1 => a.2.cmp(b.2),
             2 => a.1.cmp(b.1),
             _ => a.0.cmp(b.0),
@@ -1158,6 +1165,12 @@ impl GcLauncherApp {
 }
 
 impl eframe::App for GcLauncherApp {
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        if let Ok(value) = serde_json::to_string(&self.favorite_items) {
+            storage.set_string("gc.favorite_items", value);
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::TopBottomPanel::top("top_toolbar").exact_height(48.0).frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0,BORDER))).show(ctx,|ui|{
             ui.horizontal_centered(|ui|{
