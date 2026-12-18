@@ -912,7 +912,7 @@ impl GcLauncherApp {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
             .map(|duration| duration.subsec_nanos() as usize).unwrap_or(0);
         let mut opponents = Vec::new();
-        if matches!(self.session, 2 | 4 | 8) {
+        if matches!(self.session, 0 | 1 | 2 | 4 | 8) {
             if self.drive_manual_grid {
                 for (index, saved) in self.drive_opponents_grid.iter().take(29).enumerate() {
                     let selected = self.cars_cache.iter().find(|entry| entry.id == saved.car_id && entry.enabled).unwrap_or(car);
@@ -936,7 +936,7 @@ impl GcLauncherApp {
                 let count = if self.session == 4 {
                     (self.drive_density.clamp(0.0, 100.0) * 0.29).round() as usize
                 } else {
-                    self.drive_opponents.round().clamp(1.0, 29.0) as usize
+                    self.drive_opponents.round().clamp(if matches!(self.session, 0 | 1) { 0.0 } else { 1.0 }, 29.0) as usize
                 };
                 let candidates = self.cars_cache.iter().filter(|entry| entry.enabled && entry.id != car.id).collect::<Vec<_>>();
                 for index in 0..count {
@@ -1281,6 +1281,17 @@ impl GcLauncherApp {
                             0 | 1 => {
                                 ui.label(RichText::new("SESSION DURATION").size(9.0).strong().color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.drive_session_duration, 1.0..=180.0).show_value(true).suffix(" min"));
+                                if self.drive_manual_grid {
+                                    ui.label(RichText::new(format!("MANUAL GRID · {} OPPONENTS", self.drive_opponents_grid.len())).size(9.0).color(MUTED));
+                                } else {
+                                    ui.label(RichText::new("OPPONENTS").size(9.0).strong().color(MUTED));
+                                    ui.add(egui::Slider::new(&mut self.drive_opponents, 0.0..=29.0).show_value(true));
+                                }
+                                ui.label(RichText::new("AI STRENGTH RANGE").size(9.0).strong().color(MUTED));
+                                let ai_max = self.drive_ai_level;
+                                ui.add(egui::Slider::new(&mut self.drive_ai_level_min, 0.0..=ai_max).show_value(true).text("Min"));
+                                let ai_min = self.drive_ai_level_min;
+                                ui.add(egui::Slider::new(&mut self.drive_ai_level, ai_min..=100.0).show_value(true).text("Max"));
                                 ui.checkbox(&mut self.drive_penalties, "Penalties");
                                 ui.add_space(10.0);
                                 ui.label(RichText::new("START FROM").size(9.0).strong().color(MUTED));
@@ -1359,7 +1370,7 @@ impl GcLauncherApp {
                         ui.label(RichText::new("RESTRICTOR").size(9.0).strong().color(MUTED));
                         ui.add(egui::Slider::new(&mut self.drive_restrictor, 0.0..=100.0).show_value(true).suffix("%"));
                         ui.add_space(8.0);
-                        if self.session == 2 || self.session == 8 {
+                        if matches!(self.session, 0 | 1 | 2 | 4 | 8) {
                             ui.label(RichText::new("AI AGGRESSION RANGE").size(9.0).strong().color(MUTED));
                             let aggression_max = self.drive_aggression;
                             ui.add(egui::Slider::new(&mut self.drive_aggression_min, 0.0..=aggression_max).show_value(true).text("Min"));

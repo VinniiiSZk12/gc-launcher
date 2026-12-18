@@ -146,7 +146,7 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     let sun_angle = 16.0 * (seconds - 46800.0) / 3600.0;
     let ambient = if config.ambient_temperature.is_finite() { config.ambient_temperature.clamp(0.0, 40.0) } else { 22.0 };
     let road = road_temperature(seconds, ambient).clamp(ambient, 60.0);
-    let mut generated_opponents = if matches!(config.session, 2 | 4 | 6 | 8) {
+    let mut generated_opponents = if matches!(config.session, 0 | 1 | 2 | 4 | 6 | 8) {
         config.opponents.clone()
     } else {
         Vec::new()
@@ -445,6 +445,18 @@ mod tests {
         assert!(assists.contains("AUTO_CLUTCH=1"));
         assert!(assists.contains("FUEL_RATE=1"));
         assert!(assists.contains("TYRE_WEAR=1"));
+    }
+
+    #[test]
+    fn practice_and_qualifying_include_configured_opponents() {
+        for session in [0, 1] {
+            let mut config = base_config();
+            config.session = session;
+            let ini = render_race_ini(&config).unwrap();
+            assert!(ini.contains("CARS=2"));
+            assert!(ini.contains("[CAR_1]"));
+            assert!(ini.contains("MODEL=ks_mercedes_amg_gt3"));
+        }
     }
 
     #[test]
