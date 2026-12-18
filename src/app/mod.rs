@@ -59,6 +59,8 @@ struct QuickDrivePreset {
     selected_skin: String,
     selected_track: String,
     selected_layout: String,
+    #[serde(default)]
+    setup: String,
     #[serde(default = "default_driver_name")]
     driver_name: String,
     #[serde(default)]
@@ -125,7 +127,7 @@ pub struct GcLauncherApp {
     installation: Option<AcInstallation>, cars_cache: Vec<crate::core::content::ContentEntry>, tracks_cache: Vec<crate::core::content::ContentEntry>, status: String, page: Page,
     settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_skin: String, selected_track: String, selected_layout: String, selected_showroom: String,
-    drive_driver_name: String, drive_driver_nationality: String,
+    drive_driver_name: String, drive_driver_nationality: String, drive_setup: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
@@ -187,6 +189,7 @@ impl GcLauncherApp {
             selected_layout: saved_value("gc.selected_layout").unwrap_or_else(|| "Grand Prix".into()), selected_showroom: saved_value("gc.selected_showroom").unwrap_or_else(|| "Default showroom".into()), session: saved_session, dark_mode: true,
             drive_driver_name: saved_value("gc.drive_driver_name").unwrap_or_else(default_driver_name),
             drive_driver_nationality: saved_value("gc.drive_driver_nationality").unwrap_or_default(),
+            drive_setup: saved_value("gc.drive_setup").unwrap_or_default(),
             show_sidebar: true, show_advanced: saved_bool("gc.show_advanced", false),
             enable_abs: saved_bool("gc.enable_abs", false), enable_tc: saved_bool("gc.enable_tc", false),
             auto_clutch: saved_bool("gc.auto_clutch", false), fuel: saved_bool("gc.fuel", true),
@@ -802,7 +805,8 @@ impl GcLauncherApp {
             selected_skin: self.selected_skin.clone(),
             selected_track: self.selected_track.clone(),
             selected_layout: self.selected_layout.clone(),
-            session: self.session, driver_name: self.drive_driver_name.clone(),
+            session: self.session, setup: self.drive_setup.clone(),
+            driver_name: self.drive_driver_name.clone(),
             driver_nationality: self.drive_driver_nationality.clone(),
             laps: self.drive_laps, session_duration: self.drive_session_duration,
             weekend_practice_duration: self.drive_weekend_practice_duration,
@@ -833,6 +837,7 @@ impl GcLauncherApp {
         self.selected_layout = preset.selected_layout.clone();
         self.drive_driver_name = preset.driver_name.clone();
         self.drive_driver_nationality = preset.driver_nationality.clone();
+        self.drive_setup = preset.setup.clone();
         self.session = preset.session.min(8);
         self.drive_laps = preset.laps.clamp(1, 100);
         self.drive_session_duration = preset.session_duration.clamp(1.0, 180.0);
@@ -976,6 +981,7 @@ impl GcLauncherApp {
             skin_id: skin,
             player_driver_name: self.drive_driver_name.clone(),
             player_nationality: self.drive_driver_nationality.clone(),
+            player_setup: self.drive_setup.clone(),
             track_id: track.id.clone(),
             track_layout: layout,
             laps: self.drive_laps,
@@ -1051,6 +1057,24 @@ impl GcLauncherApp {
         }
     }
 
+    fn available_setups_for_car(&self, car_id: &str) -> Vec<String> {
+        let profile = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
+            .map(PathBuf::from);
+        let Some(profile) = profile else { return Vec::new(); };
+        let directory = profile.join("Documents").join("Assetto Corsa").join("setups").join(car_id);
+        let mut setups = std::fs::read_dir(directory).ok().into_iter().flatten()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_type().map(|kind| kind.is_file()).unwrap_or(false))
+            .filter_map(|entry| {
+                let path = entry.path();
+                (path.extension().and_then(|extension| extension.to_str()).map(|extension| extension.eq_ignore_ascii_case("ini")).unwrap_or(false))
+                    .then(|| path.file_stem().and_then(|stem| stem.to_str()).map(str::to_owned)).flatten()
+            })
+            .collect::<Vec<_>>();
+        setups.sort_by_key(|name| name.to_ascii_lowercase());
+        setups
+    }
+
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
         let track_options = self.tracks_cache.clone();
@@ -1059,6 +1083,10 @@ impl GcLauncherApp {
         let car_name = selected_car_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_car.clone());
         let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_track.clone());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
+        let setup_options = self.available_setups_for_car(&self.selected_car);
+        if !self.drive_setup.is_empty() && !setup_options.contains(&self.drive_setup) {
+            self.drive_setup.clear();
+        }
         let track_layouts = selected_track_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         if !car_skins.contains(&self.selected_skin) {
             self.selected_skin = if car_skins.iter().any(|skin| skin.eq_ignore_ascii_case("default")) {
@@ -1186,6 +1214,16 @@ impl GcLauncherApp {
             ui.allocate_ui_with_layout(Vec2::new(180.0, ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(180.0);
                 ui.label(RichText::new("CAR SETTINGS").size(9.0).strong().color(MUTED));
+                ui.label(RichText::new("CAR SETUP").size(8.0).color(MUTED));
+                egui::ComboBox::from_id_source("qd_player_setup")
+                    .selected_text(if self.drive_setup.is_empty() { "Default" } else { &self.drive_setup })
+                    .width(164.0)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.drive_setup, String::new(), "Default");
+                        for setup in &setup_options {
+                            ui.selectable_value(&mut self.drive_setup, setup.clone(), setup);
+                        }
+                    });
                 ui.label(RichText::new("DRIVER NAME").size(8.0).color(MUTED));
                 ui.add(egui::TextEdit::singleline(&mut self.drive_driver_name).desired_width(164.0));
                 ui.label(RichText::new("NATIONALITY").size(8.0).color(MUTED));
@@ -2121,6 +2159,7 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.selected_layout", self.selected_layout.clone());
         storage.set_string("gc.drive_driver_name", self.drive_driver_name.clone());
         storage.set_string("gc.drive_driver_nationality", self.drive_driver_nationality.clone());
+        storage.set_string("gc.drive_setup", self.drive_setup.clone());
         storage.set_string("gc.selected_showroom", self.selected_showroom.clone());
         storage.set_string("gc.session", self.session.to_string());
         storage.set_string("gc.drive_time", self.drive_time.to_string());
