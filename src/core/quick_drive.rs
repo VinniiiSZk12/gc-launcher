@@ -53,6 +53,7 @@ pub struct SessionConfig {
     pub tyre_blankets: bool,
     pub use_unpacked_data: bool,
     pub controls_preset: String,
+    pub extended_physics: bool,
     pub opponents: Vec<Opponent>,
 }
 
@@ -351,7 +352,10 @@ pub fn restore_unpacked_data_for_root(root: &std::path::Path) -> Result<usize, S
 
 pub fn prepare_unpacked_data(root: &std::path::Path, config: &SessionConfig) -> Result<Option<CarDataRestore>, String> {
     use std::fs;
-    if !config.use_unpacked_data { return Ok(None); }
+    if !config.use_unpacked_data && !config.extended_physics { return Ok(None); }
+    if config.extended_physics && !csp_is_active(root) {
+        return Err("Extended physics exige o Custom Shaders Patch ativo.".into());
+    }
     let canonical_root = root.canonicalize()
         .map_err(|error| format!("Não foi possível validar a pasta do Assetto Corsa: {error}"))?;
     let mut car_ids = vec![config.car_id.clone()];
@@ -375,7 +379,14 @@ pub fn prepare_unpacked_data(root: &std::path::Path, config: &SessionConfig) -> 
         let unpacked = car_directory.join("data");
         let archive = car_directory.join("data.acd");
         let backup = car_directory.join("data.acd.gc-backup");
-        if !unpacked.is_dir() || !archive.is_file() { continue; }
+        if !unpacked.is_dir() {
+            if config.extended_physics {
+                let _ = restore.restore();
+                return Err(format!("Extended physics exige dados descompactados para {}. Descompacte os dados do carro primeiro.", safe_id));
+            }
+            continue;
+        }
+        if !archive.is_file() { continue; }
         let unpacked_metadata = match fs::symlink_metadata(&unpacked) {
             Ok(metadata) => metadata,
             Err(error) => {
@@ -416,7 +427,110 @@ pub fn prepare_unpacked_data(root: &std::path::Path, config: &SessionConfig) -> 
         restore.backups.push((archive, backup));
     }
 
+    if config.extended_physics {
+        if let Err(error) = prepare_extended_physics(root, &car_ids, &mut restore) {
+            let restore_error = restore.restore().err();
+            return Err(restore_error.map(|detail| format!("{error}. {detail}")).unwrap_or(error));
+        }
+    }
+
     if restore.backups.is_empty() { Ok(None) } else { Ok(Some(restore)) }
+}
+
+fn csp_is_active(root: &std::path::Path) -> bool {
+    if !root.join("dwrite.dll").is_file() { return false; }
+    let config = root.join("extension").join("config").join("general.ini");
+    let Ok(content) = std::fs::read_to_string(config) else { return false; };
+    let mut in_basic = false;
+    for line in content.lines() {
+        let line = line.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            in_basic = line[1..line.len() - 1].eq_ignore_ascii_case("BASIC");
+        } else if in_basic {
+            if let Some((key, value)) = line.split_once('=') {
+                if key.trim().eq_ignore_ascii_case("ENABLED") {
+                    return value.trim() == "1";
+                }
+            }
+        }
+    }
+    false
+}
+
+fn extended_version(content: &str) -> Result<Option<String>, String> {
+    let mut in_header = false;
+    let mut found = false;
+    let mut output = Vec::new();
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_header = trimmed[1..trimmed.len() - 1].eq_ignore_ascii_case("HEADER");
+        }
+        if in_header {
+            if let Some((key, value)) = line.split_once('=') {
+                if key.trim().eq_ignore_ascii_case("VERSION") {
+                    found = true;
+                    let version = value.trim();
+                    if version.to_ascii_lowercase().starts_with("extended-") {
+                        return Ok(None);
+                    }
+                    output.push(format!("{}extended-{}", &line[..line.find('=').unwrap() + 1], version));
+                    continue;
+                }
+            }
+        }
+        output.push(line.to_owned());
+    }
+    if !found { return Err("O arquivo data/car.ini não possui [HEADER] VERSION.".into()); }
+    let mut result = output.join("\n");
+    if content.ends_with('\n') { result.push('\n'); }
+    Ok(Some(result))
+}
+
+fn prepare_extended_physics(
+    root: &std::path::Path,
+    car_ids: &[String],
+    restore: &mut CarDataRestore,
+) -> Result<(), String> {
+    use std::fs;
+    for car_id in car_ids {
+        let safe_id = id_value(car_id, "");
+        let car_directory = root.join("content").join("cars").join(&safe_id);
+        let data_directory = car_directory.join("data");
+        let car_ini = data_directory.join("car.ini");
+        let backup = data_directory.join("car.ini.gc-backup");
+        let canonical_data = data_directory.canonicalize()
+            .map_err(|error| format!("Não foi possível abrir os dados de {}: {error}", safe_id))?;
+        let canonical_car = car_directory.canonicalize()
+            .map_err(|error| format!("Não foi possível validar o carro {}: {error}", safe_id))?;
+        if !canonical_data.starts_with(&canonical_car) {
+            return Err(format!("A pasta data de {} aponta para fora do carro.", safe_id));
+        }
+        let metadata = fs::symlink_metadata(&car_ini)
+            .map_err(|error| format!("Arquivo data/car.ini ausente para {}: {error}", safe_id))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err(format!("Arquivo data/car.ini inválido para {}.", safe_id));
+        }
+        if fs::symlink_metadata(&backup).is_ok() {
+            return Err(format!("Já existe um backup de extended physics para {}. Restaure-o antes de iniciar.", safe_id));
+        }
+        let content = fs::read_to_string(&car_ini)
+            .map_err(|error| format!("Não foi possível ler data/car.ini de {}: {error}", safe_id))?;
+        let Some(updated) = extended_version(&content)? else { continue; };
+        fs::copy(&car_ini, &backup)
+            .map_err(|error| format!("Não foi possível preservar data/car.ini de {}: {error}", safe_id))?;
+        restore.backups.push((car_ini.clone(), backup));
+        let temporary = data_directory.join("car.ini.gc-tmp");
+        if let Err(error) = fs::write(&temporary, updated.as_bytes()) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("Não foi possível preparar extended physics para {}: {error}", safe_id));
+        }
+        if let Err(error) = fs::rename(&temporary, &car_ini) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("Não foi possível ativar extended physics para {}: {error}", safe_id));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -665,6 +779,7 @@ mod tests {
             fuel: true, tyre_wear: true, damage: true, tyre_blankets: false,
             use_unpacked_data: false,
             controls_preset: String::new(),
+            extended_physics: false,
             opponents: vec![Opponent {
                 car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(), setup: "GT3 Sprint".into(),
                 driver_name: "Driver 1".into(), nationality: "DEU".into(),
@@ -813,6 +928,46 @@ mod tests {
         assert_eq!(fs::read(player.join("data.acd")).unwrap(), b"player archive");
         assert_eq!(fs::read(opponent.join("data.acd")).unwrap(), b"opponent archive");
         assert!(!player.join("data.acd.gc-backup").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn extended_physics_updates_unpacked_car_ini_and_restores_it() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gc-extended-physics-{nonce}"));
+        let player = root.join("content/cars/ks_ferrari_sf15t");
+        let opponent = root.join("content/cars/ks_mercedes_amg_gt3");
+        fs::create_dir_all(player.join("data")).unwrap();
+        fs::create_dir_all(opponent.join("data")).unwrap();
+        fs::create_dir_all(root.join("extension/config")).unwrap();
+        fs::write(root.join("dwrite.dll"), b"csp").unwrap();
+        fs::write(root.join("extension/config/general.ini"), "[BASIC]\nENABLED=1\n").unwrap();
+        fs::write(player.join("data/car.ini"), "[HEADER]\nVERSION=1\n").unwrap();
+        fs::write(opponent.join("data/car.ini"), "[HEADER]\nVERSION=2\n").unwrap();
+
+        let mut config = base_config();
+        config.extended_physics = true;
+        let restore = prepare_unpacked_data(&root, &config).unwrap().unwrap();
+        assert!(fs::read_to_string(player.join("data/car.ini")).unwrap().contains("VERSION=extended-1"));
+        assert!(fs::read_to_string(opponent.join("data/car.ini")).unwrap().contains("VERSION=extended-2"));
+        restore.restore().unwrap();
+        assert_eq!(fs::read_to_string(player.join("data/car.ini")).unwrap(), "[HEADER]\nVERSION=1\n");
+        assert_eq!(fs::read_to_string(opponent.join("data/car.ini")).unwrap(), "[HEADER]\nVERSION=2\n");
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn extended_physics_requires_active_csp() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gc-extended-no-csp-{nonce}"));
+        fs::create_dir_all(root.join("content/cars")).unwrap();
+        let mut config = base_config();
+        config.extended_physics = true;
+        assert!(prepare_unpacked_data(&root, &config).is_err());
         let _ = fs::remove_dir_all(root);
     }
 

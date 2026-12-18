@@ -1169,6 +1169,7 @@ impl GcLauncherApp {
             tyre_blankets: self.drive_tyre_blankets,
             use_unpacked_data: self.drive_use_custom_data,
             controls_preset: if self.drive_specific_controls { self.drive_controls_preset.clone() } else { String::new() },
+            extended_physics: self.drive_extended_physics,
             opponents,
         })
     }
