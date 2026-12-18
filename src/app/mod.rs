@@ -516,11 +516,11 @@ impl GcLauncherApp {
                 info_row(ui, "Itens detectados", &count.to_string());
                 info_row(ui, "Pesquisa", if if cars { self.cars_search.is_empty() } else { self.tracks_search.is_empty() } { "Sem filtro" } else { "Texto informado" });
                 ui.add_space(5.0);
-                ui.label(RichText::new("Os cartões e os dados de exemplo são elementos de interface. O scanner ainda não associa cada pasta a estes registros.").size(9.0).color(MUTED));
+                ui.label(RichText::new("Nomes, identificadores, skins e layouts são lidos das pastas locais. Pré-visualizações e especificações técnicas completas ainda não foram integradas.").size(9.0).color(MUTED));
             });
         });
         ui.add_space(10.0);
-        ui.label(RichText::new("Pré-visualizações, skins, layouts e metadados serão vinculados aos arquivos reais na etapa de integração da biblioteca.").color(MUTED).size(10.0));
+        ui.label(RichText::new("A indexação básica está ativa. Imagens de prévia, especificações técnicas completas, setups e gerenciamento de skins ainda estão pendentes.").color(MUTED).size(10.0));
     }
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
