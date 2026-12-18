@@ -364,8 +364,8 @@ pub fn prepare_unpacked_data(root: &std::path::Path, config: &SessionConfig) -> 
     car_ids.dedup();
     let mut restore = CarDataRestore { backups: Vec::new() };
 
-    for car_id in car_ids {
-        let safe_id = id_value(&car_id, "");
+    for car_id in &car_ids {
+        let safe_id = id_value(car_id, "");
         if safe_id.is_empty() || safe_id != car_id || safe_id == "." || safe_id == ".." {
             let _ = restore.restore();
             return Err(format!("Identificador de carro inválido: {car_id}"));
