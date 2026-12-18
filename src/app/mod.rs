@@ -1543,20 +1543,26 @@ impl GcLauncherApp {
                     });
                     columns[1].vertical(|ui| {
                         ui.label(RichText::new("WEATHER").size(9.0).strong().color(MUTED));
-                        ui.add_enabled_ui(!self.drive_random_weather, |ui| {
-                            egui::ComboBox::from_id_source("qd_weather")
-                                .selected_text(if self.drive_random_weather { "Random weather" } else { weather_label(&self.drive_weather) })
-                                .width(ui.available_width())
-                                .show_ui(ui, |ui| {
-                                    for value in &weather_options {
-                                        ui.selectable_value(&mut self.drive_weather, value.clone(), weather_label(value));
-                                    }
-                                });
+                        ui.horizontal(|ui| {
+                            ui.add_enabled_ui(!self.drive_random_weather, |ui| {
+                                egui::ComboBox::from_id_source("qd_weather")
+                                    .selected_text(if self.drive_random_weather { "Random weather" } else { weather_label(&self.drive_weather) })
+                                    .width((ui.available_width() - 58.0).max(90.0))
+                                    .show_ui(ui, |ui| {
+                                        for value in &weather_options {
+                                            ui.selectable_value(&mut self.drive_weather, value.clone(), weather_label(value));
+                                        }
+                                    });
+                            });
+                            ui.checkbox(&mut self.drive_random_weather, "Random");
                         });
-                        ui.checkbox(&mut self.drive_random_weather, "Random weather");
-                        ui.add_space(12.0);
-                        ui.label(RichText::new("WIND SPEED").size(9.0).strong().color(MUTED));
-                        ui.checkbox(&mut self.drive_random_wind_speed, "Random wind speed");
+                        ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("WIND SPEED").size(9.0).strong().color(MUTED));
+                            ui.menu_button("⋯", |ui| {
+                                ui.checkbox(&mut self.drive_random_wind_speed, "Random wind speed");
+                            });
+                        });
                         if self.drive_random_wind_speed {
                             ui.add(egui::Slider::new(&mut self.drive_wind_speed_min, 0.0..=self.drive_wind_speed_max).show_value(true).text("Min").suffix(" km/h"));
                             ui.add(egui::Slider::new(&mut self.drive_wind_speed_max, self.drive_wind_speed_min..=35.0).show_value(true).text("Max").suffix(" km/h"));
