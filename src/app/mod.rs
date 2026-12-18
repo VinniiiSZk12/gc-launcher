@@ -877,6 +877,10 @@ impl GcLauncherApp {
     }
 
     fn content_page(&mut self, ui: &mut egui::Ui, title: &str, subtitle: &str, tabs: &[&str]) {
+        let installed_count = self.cars_cache.len() + self.tracks_cache.len();
+        let disabled_count = self.cars_cache.iter().chain(self.tracks_cache.iter())
+            .filter(|entry| !entry.enabled).count();
+        let active_count = installed_count.saturating_sub(disabled_count);
         self.header(ui, title, subtitle);
         let mut active_tab = match title {
             "Clima" => self.weather_tab,
@@ -916,10 +920,10 @@ impl GcLauncherApp {
         match title {
             "Gerenciador de conteúdo" => {
                 ui.columns(4, |cols| {
-                    Self::stat_card(&mut cols[0], "INSTALADOS", "—", "Itens reconhecidos");
-                    Self::stat_card(&mut cols[1], "ATUALIZAÇÕES", "0", "Sem verificação");
-                    Self::stat_card(&mut cols[2], "FILA", "0", "Tarefas pendentes");
-                    Self::stat_card(&mut cols[3], "ESPAÇO", "—", "Uso em disco");
+                    Self::stat_card(&mut cols[0], "INSTALADOS", &installed_count.to_string(), "Carros e pistas indexados");
+                    Self::stat_card(&mut cols[1], "ATIVOS", &active_count.to_string(), "Pastas sem sufixo -off");
+                    Self::stat_card(&mut cols[2], "DESATIVADOS", &disabled_count.to_string(), "Pastas com sufixo -off");
+                    Self::stat_card(&mut cols[3], "ATUALIZAÇÕES", "—", "Fontes remotas não configuradas");
                 });
                 ui.add_space(12.0);
                 match active_tab {
@@ -951,11 +955,12 @@ impl GcLauncherApp {
                                 ui.heading(RichText::new("Estado da instalação").size(15.0));
                                 ui.separator();
                                 info_row(ui, "Diretório do jogo", if self.installation.is_some() { "Detectado" } else { "Não detectado" });
-                                info_row(ui, "Última indexação", "Ainda não executada");
-                                info_row(ui, "Itens com conflito", "—");
-                                info_row(ui, "Arquivos desativados", "—");
+                                info_row(ui, "Carros", &self.cars_cache.len().to_string());
+                                info_row(ui, "Pistas", &self.tracks_cache.len().to_string());
+                                info_row(ui, "Itens desativados", &disabled_count.to_string());
+                                info_row(ui, "Conflitos", "Ainda não analisados");
                                 ui.add_space(10.0);
-                                ui.label(RichText::new("A indexação real será feita pelo scanner local.").size(10.0).color(MUTED));
+                                ui.label(RichText::new("O scanner local lê pastas de carros, pistas, skins e layouts. A análise de conflitos e de outros tipos de conteúdo ainda não está ligada.").size(10.0).color(MUTED));
                                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("↻  Reexaminar bibliotecas")).clicked() { self.refresh_detection(); }
                             });
                         });
