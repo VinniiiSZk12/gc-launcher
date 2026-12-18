@@ -324,39 +324,33 @@ impl GcLauncherApp {
         });
         ui.add_space(12.0);
         let count = self.installation.as_ref().map(|a| if cars { a.car_count } else { a.track_count }).unwrap_or(0);
-        let examples: Vec<(String, String, String, bool)> = (if cars {
+        let examples: Vec<crate::core::content::ContentEntry> = if cars {
             self.cars_cache.clone()
         } else {
             self.tracks_cache.clone()
-        }).into_iter().map(|entry| {
-            let layout_count = entry.variants.len().to_string();
-            let meta = if cars {
-                [entry.brand.as_str(), entry.category.as_str(), entry.year.as_str()]
-                    .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
-            } else {
-                [entry.category.as_str(), layout_count.as_str()]
-                    .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
-            };
-            (entry.name, if meta.is_empty() { entry.id.clone() } else { meta }, entry.id, entry.enabled)
-        }).collect();
+        };
         let query = (if cars { self.cars_search.trim() } else { self.tracks_search.trim() }).to_lowercase();
-        let mut visible: Vec<_> = examples.iter().filter(|(name, meta, id, enabled)| {
-            let matches_query = query.is_empty() || name.to_lowercase().contains(&query)
-                || meta.to_lowercase().contains(&query) || id.to_lowercase().contains(&query);
+        let mut visible: Vec<_> = examples.iter().filter(|entry| {
+            let matches_query = query.is_empty()
+                || entry.name.to_lowercase().contains(&query)
+                || entry.brand.to_lowercase().contains(&query)
+                || entry.category.to_lowercase().contains(&query)
+                || entry.year.to_lowercase().contains(&query)
+                || entry.id.to_lowercase().contains(&query);
             let matches_filter = match if cars { self.cars_filter } else { self.tracks_filter } {
                 0 => true,
-                1 => id.starts_with("ks_"),
-                2 => !id.starts_with("ks_"),
-                3 => self.favorite_items.iter().any(|favorite| favorite == id),
-                4 => !*enabled,
+                1 => entry.id.starts_with("ks_"),
+                2 => !entry.id.starts_with("ks_"),
+                3 => self.favorite_items.iter().any(|favorite| favorite == &entry.id),
+                4 => !entry.enabled,
                 _ => true,
             };
             matches_query && matches_filter
         }).collect();
         visible.sort_by(|a, b| match if cars { self.cars_sort } else { self.tracks_sort } {
-            1 => a.2.cmp(b.2),
-            2 => a.1.cmp(b.1),
-            _ => a.0.cmp(b.0),
+            1 => a.id.cmp(&b.id),
+            2 => a.category.cmp(&b.category).then_with(|| a.name.cmp(&b.name)),
+            _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
         });
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} de {count} itens · Visualização em cartões", visible.len())).size(11.0).color(MUTED));
@@ -366,28 +360,34 @@ impl GcLauncherApp {
         });
         ui.add_space(8.0);
         egui::Grid::new(if cars { "car_grid" } else { "track_grid" }).num_columns(3).spacing([10.0, 10.0]).show(ui, |ui| {
-            for (i, (name, meta, id, enabled)) in visible.iter().enumerate() {
+            for (i, entry) in visible.iter().enumerate() {
                 Self::card(ui, |ui| {
                     ui.set_min_width((ui.available_width() / 3.0).max(150.0));
                     let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 82.0), egui::Sense::hover());
                     ui.painter().rect_filled(rect, 4.0, Color32::from_rgb(47, 54, 63));
                     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, if cars { "CAR PREVIEW" } else { "TRACK MAP" }, FontId::proportional(11.0), MUTED);
                     ui.add_space(7.0);
-                    ui.label(RichText::new(name.as_str()).strong().color(TEXT).size(12.0));
-                    ui.label(RichText::new(meta.as_str()).color(MUTED).size(10.0));
-                    if !enabled {
+                    ui.label(RichText::new(entry.name.as_str()).strong().color(TEXT).size(12.0));
+                    let meta = if cars {
+                        [entry.brand.as_str(), entry.category.as_str(), entry.year.as_str()]
+                            .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
+                    } else {
+                        format!("{} · {} layouts", entry.category, entry.variants.len()).trim_matches([' ', '·']).to_owned()
+                    };
+                    ui.label(RichText::new(if meta.is_empty() { entry.id.as_str() } else { meta.as_str() }).color(MUTED).size(10.0));
+                    if !entry.enabled {
                         ui.label(RichText::new("DESATIVADO").size(8.0).strong().color(Color32::from_rgb(225, 166, 83)));
                     }
                     ui.add_space(5.0);
                     ui.horizontal(|ui| {
                         if ui.small_button("Detalhes").clicked() {
-                            if cars { self.selected_car = id.clone(); } else { self.selected_track = id.clone(); }
-                            self.status_message = format!("Item selecionado: {id}");
+                            if cars { self.selected_car = entry.id.clone(); } else { self.selected_track = entry.id.clone(); }
+                            self.status_message = format!("Item selecionado: {}", entry.id);
                         }
-                        let is_favorite = self.favorite_items.iter().any(|favorite| favorite == id);
+                        let is_favorite = self.favorite_items.iter().any(|favorite| favorite == &entry.id);
                         if ui.small_button(if is_favorite { "★" } else { "☆" }).clicked() {
-                            if is_favorite { self.favorite_items.retain(|favorite| favorite != id); }
-                            else { self.favorite_items.push(id.clone()); }
+                            if is_favorite { self.favorite_items.retain(|favorite| favorite != &entry.id); }
+                            else { self.favorite_items.push(entry.id.clone()); }
                         }
                     });
                 });
@@ -408,7 +408,7 @@ impl GcLauncherApp {
         }
         ui.add_space(12.0);
         let selected_id = if cars { &self.selected_car } else { &self.selected_track };
-        let selected_entry = examples.iter().find(|entry| &entry.2 == selected_id);
+        let selected_entry = examples.iter().find(|entry| &entry.id == selected_id);
         let detail_tab = if cars { &mut self.car_detail_tab } else { &mut self.track_detail_tab };
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
@@ -419,7 +419,7 @@ impl GcLauncherApp {
                     });
                 });
                 ui.add_space(4.0);
-                ui.heading(RichText::new(selected_entry.map(|entry| entry.0.as_str()).unwrap_or(selected_id.as_str())).size(16.0));
+                ui.heading(RichText::new(selected_entry.map(|entry| entry.name.as_str()).unwrap_or(selected_id.as_str())).size(16.0));
                 ui.label(RichText::new(if cars { "Detalhes lidos da pasta do veículo" } else { "Detalhes lidos da pasta do circuito" }).size(10.0).color(MUTED));
                 ui.separator();
                 ui.horizontal(|ui| {
