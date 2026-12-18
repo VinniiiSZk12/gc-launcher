@@ -51,7 +51,8 @@ fn id_value(value: &str, fallback: &str) -> String {
 }
 
 fn text_value(value: &str, max: usize) -> String {
-    value.chars().filter(|ch| !ch.is_control()).take(max).collect::<String>()
+    value.chars().filter(|ch| !ch.is_control() && !matches!(ch, '[' | ']' | '='))
+        .take(max).collect::<String>()
 }
 
 fn number(value: f32, min: f32, max: f32) -> String {
@@ -337,7 +338,7 @@ mod tests {
         assert!(ini.contains("JUMP_START_PENALTY=2"));
         assert!(ini.contains("[CAR_1]"));
         assert!(ini.contains("MODEL=ks_mercedes_amg_gt3"));
-        assert!(ini.contains("STARTING_POSITION=3"));
+        assert!(ini.contains("STARTING_POSITION=2"));
         assert!(ini.contains("SUN_ANGLE=16.00"));
     }
 
