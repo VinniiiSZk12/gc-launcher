@@ -41,7 +41,7 @@ impl GcLauncherApp {
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(7);
         Self {
-            installation, cars_cache, tracks_cache, status, page: Page::Home, settings_page: SettingsPage::General,
+            installation, cars_cache, tracks_cache, status, page: Page::Drive, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: saved_value("gc.selected_car").unwrap_or_else(|| "ks_ferrari_sf15t".into()),
             selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
@@ -1287,22 +1287,76 @@ impl eframe::App for GcLauncherApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::TopBottomPanel::top("top_toolbar").exact_height(48.0).frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0,BORDER))).show(ctx,|ui|{
-            ui.horizontal_centered(|ui|{
-                ui.label(RichText::new("GC").strong().size(20.0).color(ACCENT));ui.label(RichText::new("LAUNCHER").strong().size(11.0).color(TEXT));ui.separator();ui.label(RichText::new("Assetto Corsa").size(12.0).color(MUTED));
-                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{if ui.button("⚙").on_hover_text("Configurações").clicked(){self.page=Page::Settings;}if ui.button("↻ Atualizar").clicked(){self.refresh_detection();}ui.label(RichText::new("● LOCAL").size(10.0).color(GREEN));});
+        egui::TopBottomPanel::top("top_toolbar")
+            .exact_height(48.0)
+            .frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0, BORDER)))
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("CM").strong().size(21.0).color(ACCENT));
+                    ui.separator();
+                    let nav = [
+                        (Page::Drive, "DRIVE"),
+                        (Page::Cars, "CARS"),
+                        (Page::Tracks, "TRACKS"),
+                        (Page::Content, "CONTENT"),
+                        (Page::Weather, "WEATHER"),
+                        (Page::Showrooms, "SHOWROOMS"),
+                        (Page::Apps, "APPS"),
+                        (Page::Downloads, "DOWNLOADS"),
+                    ];
+                    for (page, label) in nav {
+                        let selected = self.page == page;
+                        if ui.add_sized(
+                            [ui.fonts(|f| f.layout_no_wrap(label.into(), FontId::proportional(11.0), TEXT).size().x + 22.0), 34.0],
+                            egui::Button::new(RichText::new(label).strong().size(11.0).color(if selected { ACCENT } else { TEXT }))
+                                .fill(if selected { PANEL_ALT } else { Color32::TRANSPARENT })
+                                .stroke(if selected { Stroke::new(1.0, ACCENT) } else { Stroke::NONE }),
+                        ).clicked() {
+                            self.page = page;
+                        }
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("⚙").on_hover_text("Configurações do launcher").clicked() {
+                            self.page = Page::Settings;
+                        }
+                        if ui.button("↻").on_hover_text("Atualizar biblioteca local").clicked() {
+                            self.refresh_detection();
+                        }
+                        ui.label(RichText::new("● LOCAL").size(9.0).color(GREEN));
+                        ui.add_space(6.0);
+                    });
+                });
             });
-        });
-        if self.show_sidebar {
-            egui::SidePanel::left("main_navigation").resizable(false).exact_width(196.0).frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0,BORDER)).inner_margin(egui::Margin::symmetric(9.0,10.0))).show(ctx,|ui|{
-                ui.label(RichText::new("BIBLIOTECA").size(10.0).strong().color(MUTED));ui.add_space(5.0);
-                self.nav_item(ui,Page::Home,"⌂","Visão geral");self.nav_item(ui,Page::Cars,"▣","Carros");self.nav_item(ui,Page::Tracks,"▤","Pistas");self.nav_item(ui,Page::Content,"▦","Gerenciador de conteúdo");self.nav_item(ui,Page::Weather,"☁","Clima");self.nav_item(ui,Page::Showrooms,"▧","Showrooms");self.nav_item(ui,Page::Apps,"▧","Aplicativos");
-                Self::section(ui,"Jogar");self.nav_item(ui,Page::Drive,"▶","Quick Drive");
-                Self::section(ui,"Ferramentas");self.nav_item(ui,Page::Downloads,"⇩","Downloads");
-                Self::section(ui,"Launcher");self.nav_item(ui,Page::Settings,"⚙","Configurações");self.nav_item(ui,Page::About,"ⓘ","Sobre");
-                ui.with_layout(Layout::bottom_up(Align::Min),|ui|{ui.separator();ui.label(RichText::new("GC Launcher  ·  0.1.0").size(10.0).color(MUTED));ui.label(RichText::new("DESENVOLVIMENTO INICIAL").size(9.0).color(MUTED));});
+        egui::TopBottomPanel::top("context_toolbar")
+            .exact_height(34.0)
+            .frame(egui::Frame::none().fill(BG).stroke(Stroke::new(1.0, BORDER)))
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.add_space(12.0);
+                    let items: &[(&str, Page)] = match self.page {
+                        Page::Drive => &[("Quick Drive", Page::Drive)],
+                        Page::Cars => &[("Carros", Page::Cars), ("Pistas", Page::Tracks)],
+                        Page::Tracks => &[("Pistas", Page::Tracks), ("Carros", Page::Cars)],
+                        Page::Content => &[("Instalados", Page::Content), ("Atualizações", Page::Content), ("Conflitos", Page::Content), ("Histórico", Page::Content)],
+                        Page::Weather => &[("Weather", Page::Weather), ("WeatherFX", Page::Weather), ("RainFX", Page::Weather), ("Pure / Sol", Page::Weather)],
+                        Page::Showrooms => &[("Showrooms", Page::Showrooms), ("Favoritos", Page::Showrooms), ("Recentes", Page::Showrooms)],
+                        Page::Apps => &[("Python Apps", Page::Apps), ("Lua Apps", Page::Apps), ("Ferramentas", Page::Apps)],
+                        Page::Downloads => &[("Downloads", Page::Downloads), ("Concluídos", Page::Downloads), ("Fila", Page::Downloads)],
+                        Page::Settings => &[("CM Settings", Page::Settings), ("AC Settings", Page::Settings)],
+                        _ => &[("Visão geral", Page::Home)],
+                    };
+                    for (label, page) in items {
+                        if ui.selectable_label(self.page == *page, *label).clicked() {
+                            self.page = *page;
+                        }
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new("Assetto Corsa").size(10.0).color(MUTED));
+                        ui.add_space(10.0);
+                    });
+                });
             });
-        }
         egui::TopBottomPanel::bottom("status_bar").exact_height(23.0).frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0,BORDER))).show(ctx,|ui|{ui.horizontal_centered(|ui|{ui.label(RichText::new("●").color(GREEN).size(9.0));ui.label(RichText::new(&self.status_message).color(MUTED).size(10.0));ui.with_layout(Layout::right_to_left(Align::Center),|ui|{ui.label(RichText::new("PORTABLE  ·  WINDOWS / WINE").color(MUTED).size(9.0));});});});
         egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(18.0))).show(ctx,|ui|{
             egui::ScrollArea::vertical().auto_shrink([false,false]).show(ui,|ui|{match self.page {
