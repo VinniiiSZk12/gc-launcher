@@ -459,6 +459,7 @@ mod tests {
     fn race_ini_contains_player_grid_and_race_rules() {
         let ini = render_race_ini(&base_config()).unwrap();
         assert!(ini.contains("CARS=2"));
+        assert!(ini.contains("PRESET=5"));
         assert!(ini.contains("DRIVER_NAME=Test Driver"));
         assert!(ini.contains("NATIONALITY=BRA"));
         assert!(ini.contains("SETUP=High Downforce"));
