@@ -19,7 +19,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
-    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, library_detail_tab: usize, library_sort: usize,
+    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize,
     search: String, selected_car: String, selected_track: String, selected_layout: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
@@ -36,7 +36,7 @@ impl GcLauncherApp {
         };
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, library_detail_tab: 0, library_sort: 0, search: String::new(),
+            drive_tab: DriveTab::Car, content_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
@@ -673,8 +673,13 @@ impl GcLauncherApp {
                                     ("New AI Behavior", "Comportamento de inteligência artificial"),
                                     ("GUI", "Interface e elementos visuais"),
                                     ("Extra FX", "Efeitos gráficos adicionais"),
+                                    ("Smart Shadows", "Sombras dinâmicas e suavização"),
+                                    ("Lighting FX", "Iluminação ambiente e fontes de luz"),
+                                    ("Particles FX", "Partículas, fumaça e detritos"),
+                                    ("Tyres FX", "Pneus, marcas e efeitos de contato"),
+                                    ("General Patch", "Compatibilidade e recursos experimentais"),
                                 ].iter().enumerate() {
-                                    let selected = self.content_tab == i;
+                                    let selected = self.csp_category == i;
                                     if ui.selectable_label(selected, RichText::new(*name).strong().size(11.0)).clicked() {
                                         self.content_tab = i;
                                     }
@@ -683,7 +688,7 @@ impl GcLauncherApp {
                                 }
                             });
                             Self::card(&mut cols[1], |ui| {
-                                let names = ["General Patch Settings","Graphics Adjustments","Weather FX","Rain FX","Track Adjustments","Car Instruments","New AI Behavior","GUI","Extra FX"];
+                                let names = ["General Patch Settings","Graphics Adjustments","Weather FX","Rain FX","Track Adjustments","Car Instruments","New AI Behavior","GUI","Extra FX","Smart Shadows","Lighting FX","Particles FX","Tyres FX","General Patch"];
                                 let selected = names[self.content_tab.min(names.len()-1)];
                                 ui.heading(RichText::new(selected).size(15.0));
                                 ui.separator();
@@ -702,7 +707,7 @@ impl GcLauncherApp {
                                         ui.checkbox(&mut spray, "Water spray");
                                         ui.checkbox(&mut puddles, "Dynamic puddles");
                                     }
-                                    1 | 8 => {
+                                    1 | 8 | 9 | 10 | 11 | 12 => {
                                         let mut reflections = true;
                                         let mut particles = true;
                                         ui.checkbox(&mut reflections, "Enhanced reflections");
@@ -714,9 +719,12 @@ impl GcLauncherApp {
                                         ui.checkbox(&mut ai, "Enable extended AI behavior");
                                         labeled_slider(ui, "Agressividade da IA", 50.0, 0.0..=100.0, "%");
                                     }
-                                    _ => {
+                                    0 | 4 | 5 | 7 | 13 => {
                                         ui.label(RichText::new("Opções desta categoria serão carregadas do manifesto e dos arquivos INI do CSP.").size(10.0).color(MUTED));
                                         info_row(ui, "Arquivo de configuração", "A identificar");
+                                    }
+                                    _ => {
+                                        ui.label(RichText::new("Este módulo ainda não possui controles definidos. A interface real será montada a partir das opções disponíveis na versão instalada do CSP.").size(10.0).color(MUTED));
                                     }
                                 }
                                 ui.add_space(10.0);
