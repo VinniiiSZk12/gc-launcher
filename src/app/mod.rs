@@ -331,6 +331,9 @@ impl GcLauncherApp {
             .unwrap_or_default();
         let saved_f32 = |key: &str, default: f32| saved_value(key).and_then(|value| value.parse::<f32>().ok()).unwrap_or(default);
         let saved_bool = |key: &str, default: bool| saved_value(key).and_then(|value| value.parse::<bool>().ok()).unwrap_or(default);
+        let saved_wind_speed = saved_f32("gc.drive_wind_speed", 4.0).clamp(0.0, 35.0);
+        let drive_wind_speed_min = saved_f32("gc.drive_wind_speed_min", saved_wind_speed).clamp(0.0, 35.0);
+        let drive_wind_speed_max = saved_f32("gc.drive_wind_speed_max", saved_wind_speed).clamp(drive_wind_speed_min, 35.0);
         let drive_track_state = saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into());
         let (_, track_start_default, track_transfer_default, track_randomness_default, track_lap_gain_default) =
             quick_drive::track_properties(&drive_track_state);
@@ -371,9 +374,9 @@ impl GcLauncherApp {
             drive_random_time: saved_bool("gc.drive_random_time", false),
             drive_time_multiplier: saved_f32("gc.drive_time_multiplier", 1.0).clamp(0.1, 60.0),
             drive_temperature: saved_f32("gc.drive_temperature", 22.0),
-            drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0).clamp(0.0, 35.0),
-            drive_wind_speed_min: saved_f32("gc.drive_wind_speed_min", saved_f32("gc.drive_wind_speed", 4.0)).clamp(0.0, 35.0),
-            drive_wind_speed_max: saved_f32("gc.drive_wind_speed_max", saved_f32("gc.drive_wind_speed", 4.0)).clamp(0.0, 35.0),
+            drive_wind_speed: saved_wind_speed,
+            drive_wind_speed_min,
+            drive_wind_speed_max,
             drive_random_wind_speed: saved_bool("gc.drive_random_wind_speed", false),
             drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
             drive_ballast: saved_f32("gc.drive_ballast", 0.0), drive_restrictor: saved_f32("gc.drive_restrictor", 0.0),
