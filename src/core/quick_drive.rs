@@ -888,6 +888,24 @@ mod tests {
     }
 
     #[test]
+    fn assists_ini_writes_all_quick_drive_assist_options() {
+        let mut config = base_config();
+        config.ideal_line = true;
+        config.auto_blip = true;
+        config.stability_control = 55.5;
+        config.auto_brake = true;
+        config.auto_shifter = true;
+        config.slipstream = false;
+        let ini = render_assists_ini(&config);
+        assert!(ini.contains("IDEAL_LINE=1"));
+        assert!(ini.contains("AUTO_BLIP=1"));
+        assert!(ini.contains("STABILITY_CONTROL=55.50"));
+        assert!(ini.contains("AUTO_BRAKE=1"));
+        assert!(ini.contains("AUTO_SHIFTER=1"));
+        assert!(ini.contains("SLIPSTREAM=0"));
+    }
+
+    #[test]
     fn named_track_state_presets_match_assetto_corsa_values() {
         assert_eq!(track_properties("Dusty"), (0, 86, 50, 1, 30));
         assert_eq!(track_properties("Old"), (1, 89, 80, 3, 50));
