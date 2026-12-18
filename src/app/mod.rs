@@ -1388,7 +1388,8 @@ impl GcLauncherApp {
                             ui.label(RichText::new("OPPONENT ROSTER").size(10.0).strong().color(TEXT));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui.add_enabled(self.drive_opponents_grid.len() < 29, egui::Button::new("+ Add opponent")).clicked() {
-                                    let car_id = car_options.iter().find(|car| car.id != self.selected_car).or_else(|| car_options.first())
+                                    let car_id = car_options.iter().find(|car| car.enabled && car.id != self.selected_car)
+                                        .or_else(|| car_options.iter().find(|car| car.enabled))
                                         .map(|car| car.id.clone()).unwrap_or_else(|| self.selected_car.clone());
                                     let number = self.drive_opponents_grid.len() + 1;
                                     self.drive_opponents_grid.push(QuickDriveOpponent {
@@ -1402,6 +1403,36 @@ impl GcLauncherApp {
                                         ballast: 0.0,
                                         restrictor: 0.0,
                                     });
+                                    self.drive_opponents = self.drive_opponents_grid.len() as f32;
+                                }
+                                if ui.add_enabled(self.drive_opponents_grid.len() < 29, egui::Button::new("Auto-fill grid")).on_hover_text("Fill all remaining grid slots with installed cars").clicked() {
+                                    let available = car_options.iter()
+                                        .filter(|car| car.enabled && car.id != self.selected_car)
+                                        .collect::<Vec<_>>();
+                                    let fallback = car_options.iter().find(|car| car.enabled);
+                                    let initial_count = self.drive_opponents_grid.len();
+                                    let ai_level = self.drive_ai_level;
+                                    let aggression = self.drive_aggression;
+                                    for index in initial_count..29 {
+                                        let selected = if available.is_empty() {
+                                            fallback
+                                        } else {
+                                            Some(available[(index - initial_count) % available.len()])
+                                        };
+                                        let car_id = selected.map(|car| car.id.clone())
+                                            .unwrap_or_else(|| self.selected_car.clone());
+                                        self.drive_opponents_grid.push(QuickDriveOpponent {
+                                            car_id,
+                                            driver_name: format!("AI Driver {}", index + 1),
+                                            nationality: String::new(),
+                                            skin_id: String::new(),
+                                            random_skin: true,
+                                            ai_level,
+                                            aggression,
+                                            ballast: 0.0,
+                                            restrictor: 0.0,
+                                        });
+                                    }
                                     self.drive_opponents = self.drive_opponents_grid.len() as f32;
                                 }
                             });
