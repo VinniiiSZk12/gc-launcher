@@ -251,7 +251,7 @@ pub fn write_race_ini_for_profile(profile: &std::path::Path, config: &SessionCon
         return Err(format!("Não foi possível finalizar race.ini: {error}"));
     }
 
-    Ok((target, RaceIniRestore { target, backup, generated_marker }))
+    Ok((target.clone(), RaceIniRestore { target, backup, generated_marker }))
 }
 
 pub fn write_race_ini(config: &SessionConfig) -> Result<(std::path::PathBuf, RaceIniRestore), String> {
