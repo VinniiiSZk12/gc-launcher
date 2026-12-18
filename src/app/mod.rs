@@ -2550,8 +2550,28 @@ fn labeled_slider(ui: &mut egui::Ui, label: &str, mut value: f32, range: std::op
 
 #[cfg(test)]
 mod quick_drive_tests {
-    use super::{shuffled_indices, QuickDriveOpponent, QuickDrivePreset};
+    use super::{scan_weather_options, shuffled_indices, weather_label, QuickDriveOpponent, QuickDrivePreset};
     use std::collections::HashSet;
+
+    #[test]
+    fn weather_scan_includes_installed_presets_and_standard_fallbacks() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gc-weather-{nonce}"));
+        let weather = root.join("content").join("weather");
+        fs::create_dir_all(weather.join("sol_custom_weather")).unwrap();
+        fs::create_dir_all(weather.join("my_rain_preset")).unwrap();
+        fs::write(weather.join("not_a_weather_folder.txt"), "ignored").unwrap();
+
+        let options = scan_weather_options(&root);
+        assert!(options.iter().any(|value| value == "sol_custom_weather"));
+        assert!(options.iter().any(|value| value == "my_rain_preset"));
+        assert!(options.iter().any(|value| value == "3_clear"));
+        assert!(!options.iter().any(|value| value == "not_a_weather_folder.txt"));
+        assert_eq!(weather_label("4_mid_clear"), "Few clouds");
+        let _ = fs::remove_dir_all(root);
+    }
 
     #[test]
     fn generated_opponent_order_contains_each_car_once_before_repeating() {
