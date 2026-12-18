@@ -43,7 +43,7 @@ fn scan_weather_options(root: &std::path::Path) -> Vec<String> {
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| !name.is_empty() && !name.chars().any(|ch| matches!(ch, '/' | '\\\\' | '[' | ']' | '=')))
+        .filter(|name| !name.is_empty() && !name.chars().any(|ch| matches!(ch, '/' | '\\' | '[' | ']' | '=')))
         .collect::<Vec<_>>();
     options.sort_by_key(|name| name.to_ascii_lowercase());
     for standard in default_weather_options() {
