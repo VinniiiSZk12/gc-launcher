@@ -623,6 +623,30 @@ impl GcLauncherApp {
         ].into_iter().find(|candidate| candidate.is_file())
     }
 
+    fn wind_direction_dial(ui: &mut egui::Ui, direction: &mut f32) {
+        let (rect, response) = ui.allocate_exact_size(Vec2::splat(72.0), egui::Sense::click_and_drag());
+        let center = rect.center();
+        let radius = 28.0;
+        if (response.dragged() || response.clicked()) {
+            if let Some(pointer) = response.interact_pointer_pos() {
+                *direction = (pointer.x - center.x).atan2(center.y - pointer.y).to_degrees().rem_euclid(360.0);
+            }
+        }
+        let painter = ui.painter();
+        painter.circle_filled(center, radius + 3.0, Color32::from_rgb(29, 32, 37));
+        painter.circle_stroke(center, radius + 3.0, Stroke::new(1.0, BORDER));
+        for (angle, label) in [(0.0_f32, "N"), (90.0, "E"), (180.0, "S"), (270.0, "W")] {
+            let radians = angle.to_radians();
+            let point = center + Vec2::new(radians.sin(), -radians.cos()) * (radius - 2.0);
+            painter.text(point, egui::Align2::CENTER_CENTER, label, FontId::proportional(7.0), MUTED);
+        }
+        let radians = direction.to_radians();
+        let tip = center + Vec2::new(radians.sin(), -radians.cos()) * (radius - 9.0);
+        painter.line_segment([center, tip], Stroke::new(2.5, ACCENT));
+        painter.circle_filled(center, 3.5, TEXT);
+        ui.label(RichText::new(format!("{:.0}°", *direction)).size(10.0).color(TEXT));
+    }
+
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
         let track_options = self.tracks_cache.clone();
@@ -735,7 +759,7 @@ impl GcLauncherApp {
                         ui.add(egui::Slider::new(&mut self.drive_temperature, 0.0..=40.0).show_value(false));
                         ui.add_space(7.0);
                         ui.label(RichText::new("WIND DIRECTION").size(9.0).strong().color(MUTED));
-                        ui.add(egui::Slider::new(&mut self.drive_wind_direction, 0.0..=360.0).show_value(true).suffix("°"));
+                        Self::wind_direction_dial(ui, &mut self.drive_wind_direction);
                     });
                 });
             });
