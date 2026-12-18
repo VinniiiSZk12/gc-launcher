@@ -464,6 +464,18 @@ mod tests {
     }
 
     #[test]
+    fn practice_and_qualifying_keep_the_configured_ai_grid() {
+        for session in [0, 1] {
+            let mut config = base_config();
+            config.session = session;
+            let ini = render_race_ini(&config).unwrap();
+            assert!(ini.contains("CARS=2"));
+            assert!(ini.contains("[CAR_1]"));
+            assert!(ini.contains("MODEL=ks_mercedes_amg_gt3"));
+        }
+    }
+
+    #[test]
     fn weekend_ini_has_practice_qualifying_and_race_sessions() {
         let mut config = base_config();
         config.session = 8;
