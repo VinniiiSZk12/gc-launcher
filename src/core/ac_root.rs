@@ -76,6 +76,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn reads_csp_version_from_manifest() {
+        let temp = std::env::temp_dir().join(format!(
+            "gc-csp-version-{}",
+            std::process::id()
+        ));
+        let config = temp.join("extension").join("config");
+        std::fs::create_dir_all(&config).unwrap();
+        std::fs::write(
+            config.join("data_manifest.ini"),
+            "[VERSION]\nSHADERS_PATCH=0.2.11-preview1\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_csp_version(&temp).as_deref(),
+            Some("0.2.11-preview1")
+        );
+        let _ = std::fs::remove_dir_all(temp);
+    }
+
+    #[test]
     fn disabled_directories_are_not_counted_as_active_content() {
         let temp = std::env::temp_dir().join(format!(
             "gc-root-count-{}",
