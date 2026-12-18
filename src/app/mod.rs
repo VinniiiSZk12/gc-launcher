@@ -1716,8 +1716,10 @@ impl GcLauncherApp {
                         });
                     });
                 });
-                ui.checkbox(&mut self.enable_abs, "ABS");
-                ui.checkbox(&mut self.enable_tc, "Traction control");
+                ui.checkbox(&mut self.enable_abs, "ABS")
+                    .on_hover_text("Uses the car's factory ABS setting (Off=0, Factory=1, On=2).");
+                ui.checkbox(&mut self.enable_tc, "Traction control")
+                    .on_hover_text("Uses the car's factory traction-control setting (Off=0, Factory=1, On=2).");
                 ui.checkbox(&mut self.auto_clutch, "Automatic clutch");
                 ui.checkbox(&mut self.drive_ideal_line, "Ideal line");
                 ui.checkbox(&mut self.drive_auto_blip, "Auto blip");
