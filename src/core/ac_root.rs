@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use super::content;
 
 #[derive(Clone, Debug)]
 pub struct AcInstallation {
@@ -22,24 +23,17 @@ fn looks_like_ac_root(path: &Path) -> Option<AcInstallation> {
         return None;
     }
 
+    let cars = content::scan_cars(&cars_dir);
+    let tracks = content::scan_tracks(&tracks_dir);
+
     Some(AcInstallation {
         root: path.to_path_buf(),
         executable,
-        car_count: count_directories(&cars_dir),
-        track_count: count_directories(&tracks_dir),
+        car_count: cars.len(),
+        track_count: tracks.len(),
         has_csp: path.join("dwrite.dll").is_file()
             || path.join("extension").join("config").is_dir(),
     })
-}
-
-fn count_directories(path: &Path) -> usize {
-    std::fs::read_dir(path)
-        .ok()
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().is_dir())
-        .count()
 }
 
 /// Detect Assetto Corsa relative to the launcher's executable location.
@@ -47,12 +41,10 @@ pub fn detect() -> Option<AcInstallation> {
     let executable = std::env::current_exe().ok()?;
     let launcher_dir = executable.parent()?;
 
-    // Preferred layout: GCLauncher.exe directly inside the AC root.
     if let Some(found) = looks_like_ac_root(launcher_dir) {
         return Some(found);
     }
 
-    // Also tolerate one wrapper directory level.
     if let Some(parent) = launcher_dir.parent() {
         if let Some(found) = looks_like_ac_root(parent) {
             return Some(found);
@@ -60,4 +52,27 @@ pub fn detect() -> Option<AcInstallation> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disabled_directories_are_not_counted_as_active_content() {
+        let temp = std::env::temp_dir().join(format!(
+            "gc-root-count-{}",
+            std::process::id()
+        ));
+        let cars = temp.join("content").join("cars");
+        let tracks = temp.join("content").join("tracks");
+        std::fs::create_dir_all(cars.join("active_car")).unwrap();
+        std::fs::create_dir_all(cars.join("disabled_car-off")).unwrap();
+        std::fs::create_dir_all(&tracks).unwrap();
+
+        let found = content::scan_cars(&cars);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found.iter().filter(|entry| entry.enabled).count(), 1);
+        let _ = std::fs::remove_dir_all(temp);
+    }
 }
