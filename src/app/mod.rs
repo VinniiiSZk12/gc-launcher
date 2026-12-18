@@ -371,9 +371,9 @@ impl GcLauncherApp {
             drive_random_time: saved_bool("gc.drive_random_time", false),
             drive_time_multiplier: saved_f32("gc.drive_time_multiplier", 1.0).clamp(0.1, 60.0),
             drive_temperature: saved_f32("gc.drive_temperature", 22.0),
-            drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0).clamp(0.0, 30.0),
-            drive_wind_speed_min: saved_f32("gc.drive_wind_speed_min", saved_f32("gc.drive_wind_speed", 4.0)).clamp(0.0, 30.0),
-            drive_wind_speed_max: saved_f32("gc.drive_wind_speed_max", saved_f32("gc.drive_wind_speed", 4.0)).clamp(0.0, 30.0),
+            drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0).clamp(0.0, 35.0),
+            drive_wind_speed_min: saved_f32("gc.drive_wind_speed_min", saved_f32("gc.drive_wind_speed", 4.0)).clamp(0.0, 35.0),
+            drive_wind_speed_max: saved_f32("gc.drive_wind_speed_max", saved_f32("gc.drive_wind_speed", 4.0)).clamp(0.0, 35.0),
             drive_random_wind_speed: saved_bool("gc.drive_random_wind_speed", false),
             drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
             drive_ballast: saved_f32("gc.drive_ballast", 0.0), drive_restrictor: saved_f32("gc.drive_restrictor", 0.0),
@@ -1083,9 +1083,9 @@ impl GcLauncherApp {
         self.drive_random_time = preset.random_time;
         self.drive_time_multiplier = preset.time_multiplier.clamp(0.1, 60.0);
         self.drive_temperature = preset.temperature.clamp(0.0, 40.0);
-        self.drive_wind_speed = preset.wind_speed.clamp(0.0, 30.0);
-        self.drive_wind_speed_min = preset.wind_speed_min.unwrap_or(preset.wind_speed).clamp(0.0, 30.0);
-        self.drive_wind_speed_max = preset.wind_speed_max.unwrap_or(preset.wind_speed).clamp(self.drive_wind_speed_min, 30.0);
+        self.drive_wind_speed = preset.wind_speed.clamp(0.0, 35.0);
+        self.drive_wind_speed_min = preset.wind_speed_min.unwrap_or(preset.wind_speed).clamp(0.0, 35.0);
+        self.drive_wind_speed_max = preset.wind_speed_max.unwrap_or(preset.wind_speed).clamp(self.drive_wind_speed_min, 35.0);
         self.drive_random_wind_speed = preset.random_wind_speed;
         self.drive_wind_direction = preset.wind_direction.rem_euclid(360.0);
         self.drive_ballast = preset.ballast.clamp(0.0, 200.0);
@@ -1526,9 +1526,9 @@ impl GcLauncherApp {
                         ui.checkbox(&mut self.drive_random_wind_speed, "Random wind speed");
                         if self.drive_random_wind_speed {
                             ui.add(egui::Slider::new(&mut self.drive_wind_speed_min, 0.0..=self.drive_wind_speed_max).show_value(true).text("Min").suffix(" km/h"));
-                            ui.add(egui::Slider::new(&mut self.drive_wind_speed_max, self.drive_wind_speed_min..=30.0).show_value(true).text("Max").suffix(" km/h"));
+                            ui.add(egui::Slider::new(&mut self.drive_wind_speed_max, self.drive_wind_speed_min..=35.0).show_value(true).text("Max").suffix(" km/h"));
                         } else {
-                            ui.add(egui::Slider::new(&mut self.drive_wind_speed, 0.0..=30.0).show_value(true).suffix(" km/h"));
+                            ui.add(egui::Slider::new(&mut self.drive_wind_speed, 0.0..=35.0).show_value(true).suffix(" km/h"));
                         }
                     });
                     columns[2].vertical(|ui| {
@@ -2448,7 +2448,7 @@ impl GcLauncherApp {
                         labeled_slider(ui, "Horário", time, 0.0..=24.0, " h");
                         labeled_slider(ui, "Temperatura ambiente", ambient, 0.0..=45.0, " °C");
                         labeled_slider(ui, "Temperatura da pista", road, 0.0..=60.0, " °C");
-                        labeled_slider(ui, "Intensidade do vento", wind, 0.0..=30.0, " km/h");
+                        labeled_slider(ui, "Intensidade do vento", wind, 0.0..=35.0, " km/h");
                         ui.separator();
                         info_row(ui, "CSP", if self.installation.as_ref().is_some_and(|a| a.has_csp) { "Detectado" } else { "Não detectado" });
                         info_row(ui, "Pure / Sol", "Detecção pendente");
