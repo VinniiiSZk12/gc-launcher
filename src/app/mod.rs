@@ -147,8 +147,34 @@ impl GcLauncherApp {
         });
         ui.add_space(10.0);
         ui.columns(2, |cols| {
-            Self::placeholder_card(&mut cols[0], "Atividade recente", "As últimas instalações e sessões aparecerão aqui.", "◷");
-            Self::placeholder_card(&mut cols[1], "Estado do launcher", "Biblioteca, configurações e ferramentas locais.", "◈");
+            Self::card(&mut cols[0], |ui| {
+                ui.horizontal(|ui| { ui.heading(RichText::new("Atividade recente").size(15.0)); ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new("HISTÓRICO").size(9.0).color(MUTED)); }); });
+                ui.separator();
+                for (symbol, title, detail) in [
+                    ("▶", "Quick Drive", "Nenhuma sessão registrada nesta instalação"),
+                    ("⇩", "Instalações", "Nenhum pacote instalado pelo GC Launcher"),
+                    ("↻", "Biblioteca", "Detecção manual disponível"),
+                ] {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(symbol).size(17.0).color(ACCENT));
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(title).strong());
+                            ui.label(RichText::new(detail).size(10.0).color(MUTED));
+                        });
+                    });
+                    ui.add_space(7.0);
+                }
+            });
+            Self::card(&mut cols[1], |ui| {
+                ui.heading(RichText::new("Estado do launcher").size(15.0));
+                ui.separator();
+                info_row(ui, "Versão", "0.1.0 · Desenvolvimento");
+                info_row(ui, "Instalação", if self.installation.is_some() { "Encontrada" } else { "Não encontrada" });
+                info_row(ui, "Biblioteca", if self.installation.is_some() { "Pronta para indexação" } else { "Aguardando instalação" });
+                info_row(ui, "Custom Shaders Patch", if self.installation.as_ref().is_some_and(|a| a.has_csp) { "Detectado" } else { "Não detectado" });
+                ui.add_space(8.0);
+                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("Abrir configurações do launcher")).clicked() { self.page = Page::Settings; }
+            });
         });
     }
 
@@ -199,8 +225,45 @@ impl GcLauncherApp {
                 if i % 3 == 2 { ui.end_row(); }
             }
         });
+        ui.add_space(12.0);
+        ui.columns(2, |cols| {
+            Self::card(&mut cols[0], |ui| {
+                ui.label(RichText::new(if cars { "DETALHES DO VEÍCULO" } else { "DETALHES DO CIRCUITO" }).size(9.0).strong().color(ACCENT));
+                ui.add_space(5.0);
+                ui.heading(RichText::new(if cars { &self.selected_car } else { &self.selected_track }).size(16.0));
+                ui.label(RichText::new(if cars { "Informações do carro selecionado" } else { "Informações da pista selecionada" }).size(10.0).color(MUTED));
+                ui.separator();
+                info_row(ui, "Identificador", if cars { &self.selected_car } else { &self.selected_track });
+                info_row(ui, "Origem", "Biblioteca local");
+                info_row(ui, "Estado", "Aguardando leitura dos metadados");
+                info_row(ui, if cars { "Skins" } else { "Layouts" }, "—");
+                ui.add_space(7.0);
+                ui.horizontal(|ui| {
+                    let _ = ui.button("Abrir pasta");
+                    let _ = ui.button("Propriedades");
+                    let _ = ui.button("⋯");
+                });
+            });
+            Self::card(&mut cols[1], |ui| {
+                ui.label(RichText::new("AÇÕES RÁPIDAS").size(9.0).strong().color(ACCENT));
+                ui.add_space(5.0);
+                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(if cars { "▶  Usar no Quick Drive" } else { "▶  Usar no Quick Drive" })).clicked() {
+                    self.page = Page::Drive;
+                    self.drive_tab = if cars { DriveTab::Car } else { DriveTab::Track };
+                }
+                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(if cars { "▧  Gerenciar skins" } else { "▤  Gerenciar layouts" })).clicked() {
+                    self.status_message = "O gerenciador detalhado será conectado à biblioteca local.".into();
+                }
+                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("⚙  Configurações do conteúdo")).clicked() {
+                    self.page = Page::Settings;
+                    self.settings_page = SettingsPage::Content;
+                }
+                ui.add_space(6.0);
+                ui.label(RichText::new("Os dados deste painel serão preenchidos pelo scanner da instalação.").size(10.0).color(MUTED));
+            });
+        });
         ui.add_space(10.0);
-        ui.label(RichText::new("Pré-visualizações e metadados reais serão carregados da instalação na etapa de integração da biblioteca.").color(MUTED).size(10.0));
+        ui.label(RichText::new("Pré-visualizações, skins, layouts e metadados serão vinculados aos arquivos reais na etapa de integração da biblioteca.").color(MUTED).size(10.0));
     }
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
