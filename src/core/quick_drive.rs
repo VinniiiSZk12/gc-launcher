@@ -844,7 +844,7 @@ mod tests {
             random_starting_position: false, start_from: "Starting grid".into(),
             player_ballast: 10.0, player_restrictor: 0.0, time_hours: 14.0,
             time_multiplier: 1.0,
-            ambient_temperature: 22.0, wind_speed: 4.0, wind_direction: 180.0,
+            ambient_temperature: 22.0, wind_speed_min: 4.0, wind_speed_max: 4.0, wind_direction: 180.0,
             weather: "Clear".into(), track_state: "Optimum".into(),
             track_session_start: 100.0, track_session_transfer: 100.0,
             track_randomness: 0.0, track_lap_gain: 1.0,
