@@ -112,69 +112,145 @@ impl GcLauncherApp {
     }
 
     fn home_page(&mut self, ui: &mut egui::Ui) {
-        self.header(ui, "Visão geral", "Resumo da instalação e acesso rápido às principais ferramentas");
+        let detected = self.installation.is_some();
+        let car_count = self.installation.as_ref().map(|a| a.car_count.to_string()).unwrap_or_else(|| "—".into());
+        let track_count = self.installation.as_ref().map(|a| a.track_count.to_string()).unwrap_or_else(|| "—".into());
+        let csp = self.installation.as_ref().is_some_and(|a| a.has_csp);
+
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&self.status).color(if self.installation.is_some() { GREEN } else { Color32::from_rgb(225, 166, 83) }).size(12.0));
+            ui.vertical(|ui| {
+                ui.label(RichText::new("GC LAUNCHER  /  HOME").size(9.0).strong().color(ACCENT));
+                ui.heading(RichText::new("Bem-vindo ao seu Assetto Corsa").size(23.0).strong().color(TEXT));
+                ui.label(RichText::new("Sua biblioteca, configurações e sessões em um só lugar.").size(11.0).color(MUTED));
+            });
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button("↻  Atualizar detecção").clicked() { self.refresh_detection(); }
+                if ui.button("↻  Atualizar").clicked() { self.refresh_detection(); }
+                ui.label(RichText::new("BUILD 0.1.0").size(9.0).color(MUTED));
             });
         });
         ui.add_space(12.0);
+
+        egui::Frame::none()
+            .fill(Color32::from_rgb(32, 48, 63))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(53, 83, 108)))
+            .rounding(8.0)
+            .inner_margin(egui::Margin::same(16.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new("CENTRAL DE CONTROLE").size(9.0).strong().color(ACCENT));
+                        ui.add_space(3.0);
+                        ui.label(RichText::new(if detected { "Instalação pronta para explorar" } else { "Assetto Corsa aguardando detecção" }).size(17.0).strong().color(TEXT));
+                        ui.label(RichText::new(if detected { "A instalação foi localizada. Explore o conteúdo ou prepare uma nova sessão." } else { "Mantenha o GC Launcher na pasta principal do jogo, junto de acs.exe." }).size(10.0).color(MUTED));
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if ui.add_sized([164.0, 31.0], egui::Button::new("▶  Preparar sessão")).clicked() { self.page = Page::Drive; }
+                            if ui.add_sized([142.0, 31.0], egui::Button::new("▦  Minha biblioteca")).clicked() { self.page = Page::Cars; }
+                        });
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new("GC").size(58.0).strong().color(Color32::from_rgb(75, 119, 153)));
+                    });
+                });
+            });
+        ui.add_space(12.0);
+
         egui::Grid::new("overview_stats").num_columns(4).spacing([10.0, 10.0]).show(ui, |ui| {
-            Self::stat_card(ui, "CARROS INSTALADOS", &self.installation.as_ref().map(|a| a.car_count.to_string()).unwrap_or_else(|| "—".into()), "Biblioteca local");
-            Self::stat_card(ui, "PISTAS INSTALADAS", &self.installation.as_ref().map(|a| a.track_count.to_string()).unwrap_or_else(|| "—".into()), "Pistas e layouts");
-            Self::stat_card(ui, "CUSTOM SHADERS PATCH", if self.installation.as_ref().is_some_and(|a| a.has_csp) { "Detectado" } else { "—" }, "Extensão gráfica");
-            Self::stat_card(ui, "PERFIL", "Padrão", "Configuração local");
+            Self::stat_card(ui, "CARROS", &car_count, "Itens na pasta content/cars");
+            Self::stat_card(ui, "PISTAS", &track_count, "Itens na pasta content/tracks");
+            Self::stat_card(ui, "CUSTOM SHADERS PATCH", if csp { "Detectado" } else { "Ausente" }, "Extensão gráfica");
+            Self::stat_card(ui, "INSTALAÇÃO", if detected { "Localizada" } else { "Pendente" }, "Verificação local");
             ui.end_row();
         });
-        ui.add_space(10.0);
+        ui.add_space(12.0);
+
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
-                ui.horizontal(|ui| { ui.heading(RichText::new("Instalação do jogo").size(15.0)); ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new("LOCAL").size(9.0).color(MUTED)); }); });
+                ui.horizontal(|ui| {
+                    ui.heading(RichText::new("Instalação do jogo").size(15.0));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new(if detected { "● CONECTADA" } else { "○ DESCONECTADA" }).size(9.0).strong().color(if detected { GREEN } else { Color32::from_rgb(225, 166, 83) }));
+                    });
+                });
                 ui.separator();
                 if let Some(ac) = &self.installation {
-                    info_row(ui, "Pasta", &ac.root.display().to_string());
+                    info_row(ui, "Diretório", &ac.root.display().to_string());
                     info_row(ui, "Executável", &ac.executable.file_name().unwrap_or_default().to_string_lossy());
-                    info_row(ui, "CSP", if ac.has_csp { "Detectado" } else { "Não detectado" });
-                } else { ui.label(RichText::new("Coloque o launcher na pasta principal do Assetto Corsa, junto de acs.exe.").color(MUTED)); }
+                    info_row(ui, "Custom Shaders Patch", if ac.has_csp { "Detectado" } else { "Não detectado" });
+                    ui.add_space(5.0);
+                    ui.label(RichText::new("A leitura detalhada de metadados e integridade será adicionada ao scanner.").size(10.0).color(MUTED));
+                } else {
+                    ui.label(RichText::new("Não foi possível validar uma instalação nesta pasta.").color(MUTED));
+                    ui.add_space(5.0);
+                    info_row(ui, "Esperado", "acs.exe + content/cars + content/tracks");
+                    if ui.button("Tentar novamente").clicked() { self.refresh_detection(); }
+                }
             });
             Self::card(&mut cols[1], |ui| {
-                ui.heading(RichText::new("Acesso rápido").size(15.0)); ui.separator();
-                if ui.add_sized([ui.available_width(), 32.0], egui::Button::new("▶   Preparar uma sessão")).clicked() { self.page = Page::Drive; }
-                if ui.add_sized([ui.available_width(), 32.0], egui::Button::new("▦   Explorar carros")).clicked() { self.page = Page::Cars; }
-                if ui.add_sized([ui.available_width(), 32.0], egui::Button::new("▤   Explorar pistas")).clicked() { self.page = Page::Tracks; }
+                ui.heading(RichText::new("Acesso rápido").size(15.0));
+                ui.separator();
+                for (label, page) in [
+                    ("▶   Quick Drive", Page::Drive),
+                    ("▦   Biblioteca de carros", Page::Cars),
+                    ("▤   Biblioteca de pistas", Page::Tracks),
+                    ("⚙   Configurações", Page::Settings),
+                ] {
+                    if ui.add_sized([ui.available_width(), 29.0], egui::Button::new(label)).clicked() { self.page = page; }
+                    ui.add_space(3.0);
+                }
             });
         });
-        ui.add_space(10.0);
+        ui.add_space(12.0);
+
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
-                ui.horizontal(|ui| { ui.heading(RichText::new("Atividade recente").size(15.0)); ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new("HISTÓRICO").size(9.0).color(MUTED)); }); });
+                ui.horizontal(|ui| {
+                    ui.heading(RichText::new("Atividade").size(15.0));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new("LOCAL").size(9.0).color(MUTED)); });
+                });
                 ui.separator();
                 for (symbol, title, detail) in [
-                    ("▶", "Quick Drive", "Nenhuma sessão registrada nesta instalação"),
-                    ("⇩", "Instalações", "Nenhum pacote instalado pelo GC Launcher"),
-                    ("↻", "Biblioteca", "Detecção manual disponível"),
+                    ("▶", "Sessões", "O histórico aparecerá após a integração do Quick Drive."),
+                    ("⇩", "Instalações", "Nenhum registro de instalação disponível."),
+                    ("↻", "Biblioteca", "A detecção básica está disponível."),
                 ] {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(symbol).size(17.0).color(ACCENT));
                         ui.vertical(|ui| {
-                            ui.label(RichText::new(title).strong());
-                            ui.label(RichText::new(detail).size(10.0).color(MUTED));
+                            ui.label(RichText::new(title).strong().size(11.0));
+                            ui.label(RichText::new(detail).size(9.0).color(MUTED));
                         });
                     });
-                    ui.add_space(7.0);
+                    ui.add_space(8.0);
                 }
             });
             Self::card(&mut cols[1], |ui| {
-                ui.heading(RichText::new("Estado do launcher").size(15.0));
+                ui.heading(RichText::new("Componentes").size(15.0));
                 ui.separator();
-                info_row(ui, "Versão", "0.1.0 · Desenvolvimento");
-                info_row(ui, "Instalação", if self.installation.is_some() { "Encontrada" } else { "Não encontrada" });
-                info_row(ui, "Biblioteca", if self.installation.is_some() { "Pronta para indexação" } else { "Aguardando instalação" });
-                info_row(ui, "Custom Shaders Patch", if self.installation.as_ref().is_some_and(|a| a.has_csp) { "Detectado" } else { "Não detectado" });
-                ui.add_space(8.0);
-                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("Abrir configurações do launcher")).clicked() { self.page = Page::Settings; }
+                for (name, state) in [
+                    ("Assetto Corsa", if detected { "Detectado" } else { "Não detectado" }),
+                    ("Biblioteca local", if detected { "Aguardando indexação" } else { "Indisponível" }),
+                    ("Custom Shaders Patch", if csp { "Detectado" } else { "Não detectado" }),
+                    ("WeatherFX / RainFX", "Aguardando leitura do CSP"),
+                ] {
+                    info_row(ui, name, state);
+                }
+                ui.add_space(5.0);
+                ui.label(RichText::new("Os estados exibidos refletem apenas a detecção já implementada.").size(9.0).color(MUTED));
             });
+        });
+        ui.add_space(12.0);
+
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("FERRAMENTAS").size(9.0).strong().color(MUTED));
+            ui.add_space(5.0);
+            ui.label(RichText::new("Acesso às áreas principais do launcher").size(9.0).color(MUTED));
+        });
+        ui.add_space(7.0);
+        ui.columns(3, |cols| {
+            Self::placeholder_card(&mut cols[0], "Gerenciador de conteúdo", "Mods, atualizações e conflitos", "▧");
+            Self::placeholder_card(&mut cols[1], "Clima e showrooms", "WeatherFX, RainFX e ambientes", "☼");
+            Self::placeholder_card(&mut cols[2], "Aplicativos", "Python Apps, Lua Apps e ferramentas", "⌘");
         });
     }
 
