@@ -154,10 +154,21 @@ impl GcLauncherApp {
 
     fn library_page(&mut self, ui: &mut egui::Ui, cars: bool) {
         self.header(ui, if cars { "Carros" } else { "Pistas" }, if cars { "Biblioteca de carros instalados" } else { "Biblioteca de pistas e layouts instalados" });
+        egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).rounding(7.0).inner_margin(egui::Margin::symmetric(11.0, 9.0)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.add_sized([ui.available_width().min(330.0), 30.0], egui::TextEdit::singleline(&mut self.search).hint_text(if cars { "Pesquisar carros, marcas ou IDs..." } else { "Pesquisar pistas, países ou layouts..." }));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let _ = ui.button("☷  Ordenar");
+                    let _ = ui.button("⚙  Filtros");
+                    let _ = ui.button("↻");
+                });
+            });
+        });
+        ui.add_space(10.0);
         ui.horizontal(|ui| {
-            ui.add_sized([250.0, 29.0], egui::TextEdit::singleline(&mut self.search).hint_text("Pesquisar por nome, marca ou ID..."));
-            ui.label(RichText::new(if cars { "Todos os carros" } else { "Todas as pistas" }).color(MUTED).size(11.0));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("⚙  Filtros"); let _ = ui.button("↻  Atualizar"); });
+            for (i, label) in ["Todos", "Oficiais", "Mods", "Favoritos", "Desativados"].iter().enumerate() {
+                if ui.selectable_label(self.content_tab == i, *label).clicked() { self.content_tab = i; }
+            }
         });
         ui.add_space(12.0);
         ui.horizontal(|ui| { for (i, label) in ["Todos", "Favoritos", "Recentes", "Desativados"].iter().enumerate() { if ui.selectable_label(self.content_tab == i, *label).clicked() { self.content_tab = i; } } });
@@ -197,7 +208,27 @@ impl GcLauncherApp {
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         self.header(ui, "Quick Drive", "Configure uma sessão do Assetto Corsa");
         ui.horizontal(|ui| {
-            for (tab, label) in [(DriveTab::Car,"Carro"),(DriveTab::Track,"Pista"),(DriveTab::Conditions,"Condições"),(DriveTab::Opponents,"Oponentes"),(DriveTab::Assists,"Assistências"),(DriveTab::Weather,"Clima")] {
+            ui.label(RichText::new("SESSÃO").size(10.0).strong().color(MUTED));
+            ui.add_space(8.0);
+            for (i, label) in ["Prática", "Classificação", "Corrida", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"].iter().enumerate() {
+                if ui.selectable_label(self.session == i, *label).clicked() { self.session = i; }
+            }
+        });
+        ui.add_space(10.0);
+        egui::Frame::none().fill(Color32::from_rgb(34, 48, 62)).stroke(Stroke::new(1.0, Color32::from_rgb(54, 83, 109))).rounding(7.0).inner_margin(egui::Margin::symmetric(13.0, 10.0)).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("PREPARAÇÃO DE SESSÃO").size(9.0).strong().color(ACCENT));
+                    ui.label(RichText::new(format!("{}  ·  {}  ·  {}", ["Prática", "Classificação", "Corrida", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"][self.session], self.selected_car, self.selected_track)).size(13.0).strong().color(TEXT));
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new("CONFIGURAÇÃO LOCAL").size(9.0).color(MUTED));
+                });
+            });
+        });
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            for (tab, label) in [(DriveTab::Car,"01  Carro"),(DriveTab::Track,"02  Pista"),(DriveTab::Conditions,"03  Condições"),(DriveTab::Opponents,"04  Oponentes"),(DriveTab::Assists,"05  Assistências"),(DriveTab::Weather,"06  Clima")] {
                 if ui.selectable_label(self.drive_tab == tab, label).clicked() { self.drive_tab = tab; }
             }
         });
@@ -247,10 +278,27 @@ impl GcLauncherApp {
     fn settings_page(&mut self, ui: &mut egui::Ui) {
         self.header(ui, "Configurações", "Preferências do launcher, do jogo e das extensões");
         ui.columns(2, |cols| {
-            cols[0].set_max_width(190.0);
+            cols[0].set_max_width(218.0);
             Self::card(&mut cols[0], |ui| {
-                for (p, label) in [(SettingsPage::General,"Geral"),(SettingsPage::Assetto,"Assetto Corsa"),(SettingsPage::Controls,"Controles"),(SettingsPage::Video,"Vídeo"),(SettingsPage::Audio,"Áudio"),(SettingsPage::Csp,"Custom Shaders Patch"),(SettingsPage::Content,"Conteúdo"),(SettingsPage::Developer,"Desenvolvedor")] {
-                    if ui.selectable_label(self.settings_page == p, label).clicked() { self.settings_page = p; }
+                ui.label(RichText::new("PREFERÊNCIAS").size(9.0).strong().color(MUTED));
+                ui.add_space(7.0);
+                for (p, label, hint) in [
+                    (SettingsPage::General,"Geral","Interface e comportamento"),
+                    (SettingsPage::Assetto,"Assetto Corsa","Instalação e caminhos"),
+                    (SettingsPage::Controls,"Controles","Dispositivos e entrada"),
+                    (SettingsPage::Video,"Vídeo","Resolução e exibição"),
+                    (SettingsPage::Audio,"Áudio","Volume e dispositivos"),
+                    (SettingsPage::Csp,"Custom Shaders Patch","Extensão e módulos"),
+                    (SettingsPage::Content,"Conteúdo","Bibliotecas e cache"),
+                    (SettingsPage::Developer,"Desenvolvedor","Diagnóstico e logs"),
+                ] {
+                    let selected = self.settings_page == p;
+                    let fill = if selected { Color32::from_rgb(43, 83, 116) } else { Color32::TRANSPARENT };
+                    egui::Frame::none().fill(fill).rounding(5.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(&mut cols[0], |ui| {
+                        ui.set_width(ui.available_width());
+                        if ui.selectable_label(selected, RichText::new(label).strong().size(12.0)).clicked() { self.settings_page = p; }
+                        ui.label(RichText::new(hint).size(9.0).color(MUTED));
+                    });
                 }
             });
             Self::card(&mut cols[1], |ui| {
