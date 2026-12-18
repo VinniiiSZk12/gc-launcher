@@ -1168,6 +1168,7 @@ impl GcLauncherApp {
                             ui.label(RichText::new("No opponents added. Use “Add opponent” to build the grid.").size(10.0).color(MUTED));
                         }
                         let mut remove_opponent = None;
+                        let mut reorder_opponent = None;
                         for (index, opponent) in self.drive_opponents_grid.iter_mut().enumerate() {
                             ui.add_space(5.0);
                             ui.group(|ui| {
@@ -1206,6 +1207,13 @@ impl GcLauncherApp {
                                         if ui.small_button("✕").on_hover_text("Remove opponent").clicked() {
                                             remove_opponent = Some(index);
                                         }
+                                        if index + 1 < self.drive_opponents_grid.len()
+                                            && ui.small_button("↓").on_hover_text("Move down").clicked() {
+                                            reorder_opponent = Some((index, index + 1));
+                                        }
+                                        if index > 0 && ui.small_button("↑").on_hover_text("Move up").clicked() {
+                                            reorder_opponent = Some((index, index - 1));
+                                        }
                                     });
                                 });
                                 ui.columns(4, |columns| {
@@ -1223,6 +1231,11 @@ impl GcLauncherApp {
                         if let Some(index) = remove_opponent {
                             self.drive_opponents_grid.remove(index);
                             self.drive_opponents = self.drive_opponents_grid.len() as f32;
+                        } else if let Some((from, to)) = reorder_opponent {
+                            if from < self.drive_opponents_grid.len() && to < self.drive_opponents_grid.len() {
+                                let opponent = self.drive_opponents_grid.remove(from);
+                                self.drive_opponents_grid.insert(to, opponent);
+                            }
                         }
                     });
             }
