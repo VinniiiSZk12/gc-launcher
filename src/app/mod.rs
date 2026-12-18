@@ -831,6 +831,8 @@ impl GcLauncherApp {
         self.selected_skin = preset.selected_skin.clone();
         self.selected_track = preset.selected_track.clone();
         self.selected_layout = preset.selected_layout.clone();
+        self.drive_driver_name = preset.driver_name.clone();
+        self.drive_driver_nationality = preset.driver_nationality.clone();
         self.session = preset.session.min(8);
         self.drive_laps = preset.laps.clamp(1, 100);
         self.drive_session_duration = preset.session_duration.clamp(1.0, 180.0);
