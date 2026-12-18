@@ -1,7 +1,9 @@
 use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::process::{Child, Command};
 use crate::core::ac_root::{self, AcInstallation};
+use crate::core::quick_drive::{self, Opponent as RaceOpponent, RaceIniRestore, SessionConfig};
 
 const BG: Color32 = Color32::from_rgb(24, 26, 30);
 const PANEL: Color32 = Color32::from_rgb(31, 34, 39);
@@ -134,6 +136,8 @@ pub struct GcLauncherApp {
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
+    running_game: Option<Child>,
+    race_ini_restore: Option<RaceIniRestore>,
 }
 
 impl GcLauncherApp {
@@ -212,6 +216,7 @@ impl GcLauncherApp {
             selected_drive_preset,
             drive_preset_name,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(),
+            running_game: None, race_ini_restore: None,
         }
     }
 
@@ -871,6 +876,141 @@ impl GcLauncherApp {
         self.drive_extended_physics = preset.extended_physics;
     }
 
+    fn build_quick_drive_config(&self) -> Result<SessionConfig, String> {
+        let car = self.cars_cache.iter().find(|entry| entry.id == self.selected_car && entry.enabled)
+            .ok_or_else(|| "O carro selecionado não existe ou está desativado.".to_owned())?;
+        let track = self.tracks_cache.iter().find(|entry| entry.id == self.selected_track && entry.enabled)
+            .ok_or_else(|| "A pista selecionada não existe ou está desativada.".to_owned())?;
+        let skin = if car.variants.iter().any(|value| value == &self.selected_skin) {
+            self.selected_skin.clone()
+        } else {
+            car.variants.first().cloned().unwrap_or_else(|| "default".into())
+        };
+        let layout = if track.variants.iter().any(|value| value == &self.selected_layout) {
+            self.selected_layout.clone()
+        } else {
+            String::new()
+        };
+
+        let mut opponents = Vec::new();
+        if matches!(self.session, 2 | 4 | 8) {
+            if self.drive_manual_grid {
+                for (index, saved) in self.drive_opponents_grid.iter().take(29).enumerate() {
+                    let selected = self.cars_cache.iter().find(|entry| entry.id == saved.car_id && entry.enabled).unwrap_or(car);
+                    let selected_skin = if saved.random_skin || !selected.variants.iter().any(|value| value == &saved.skin_id) {
+                        selected.variants.get(index % selected.variants.len().max(1)).cloned().unwrap_or_else(|| "default".into())
+                    } else {
+                        saved.skin_id.clone()
+                    };
+                    opponents.push(RaceOpponent {
+                        car_id: selected.id.clone(),
+                        skin_id: selected_skin,
+                        driver_name: if saved.driver_name.trim().is_empty() { format!("AI Driver {}", index + 1) } else { saved.driver_name.clone() },
+                        nationality: saved.nationality.clone(),
+                        ai_level: saved.ai_level,
+                        aggression: saved.aggression,
+                        ballast: saved.ballast,
+                        restrictor: saved.restrictor,
+                    });
+                }
+            } else {
+                let count = if self.session == 4 {
+                    (self.drive_density.clamp(0.0, 100.0) * 0.29).round() as usize
+                } else {
+                    self.drive_opponents.round().clamp(1.0, 29.0) as usize
+                };
+                let candidates = self.cars_cache.iter().filter(|entry| entry.enabled && entry.id != car.id).collect::<Vec<_>>();
+                for index in 0..count {
+                    let selected = if candidates.is_empty() { car } else { candidates[index % candidates.len()] };
+                    let selected_skin = selected.variants.get(index % selected.variants.len().max(1))
+                        .cloned().unwrap_or_else(|| "default".into());
+                    let variation = ((index * 37) % 101) as f32 / 100.0;
+                    opponents.push(RaceOpponent {
+                        car_id: selected.id.clone(),
+                        skin_id: selected_skin,
+                        driver_name: format!("{} {}", selected.name, index + 1),
+                        nationality: String::new(),
+                        ai_level: self.drive_ai_level_min + (self.drive_ai_level - self.drive_ai_level_min) * variation,
+                        aggression: self.drive_aggression_min + (self.drive_aggression - self.drive_aggression_min) * variation,
+                        ballast: 0.0,
+                        restrictor: 0.0,
+                    });
+                }
+            }
+        }
+
+        Ok(SessionConfig {
+            session: self.session,
+            car_id: car.id.clone(),
+            skin_id: skin,
+            track_id: track.id.clone(),
+            track_layout: layout,
+            laps: self.drive_laps,
+            duration_minutes: self.drive_session_duration,
+            weekend_practice_minutes: self.drive_weekend_practice_duration,
+            weekend_qualifying_minutes: self.drive_weekend_qualifying_duration,
+            ai_level: self.drive_ai_level,
+            penalties: self.drive_penalties,
+            jump_start_penalty: self.drive_jump_start_penalty.clone(),
+            starting_position: self.drive_position.round().max(1.0) as u32,
+            random_starting_position: self.drive_random_position,
+            start_from: self.drive_start_from.clone(),
+            player_ballast: self.drive_ballast,
+            player_restrictor: self.drive_restrictor,
+            time_hours: self.drive_time,
+            ambient_temperature: self.drive_temperature,
+            wind_speed: self.drive_wind_speed,
+            wind_direction: self.drive_wind_direction,
+            weather: self.drive_weather.clone(),
+            track_state: self.drive_track_state.clone(),
+            ghost_car: self.drive_ghost_car,
+            record_ghost: self.drive_ghost_car && !self.drive_do_not_record_ghost,
+            ghost_advantage: self.drive_ghost_advantage,
+            opponents,
+        })
+    }
+
+    fn start_quick_drive(&mut self) {
+        if self.running_game.is_some() {
+            self.status_message = "O Assetto Corsa já está em execução.".into();
+            return;
+        }
+        let Some(installation) = self.installation.as_ref() else {
+            self.status_message = "Instalação do Assetto Corsa não detectada.".into();
+            return;
+        };
+        let executable = installation.executable.clone();
+        let root = installation.root.clone();
+        let config = match self.build_quick_drive_config() {
+            Ok(config) => config,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
+        let (race_ini, restore) = match quick_drive::write_race_ini(&config) {
+            Ok(result) => result,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
+        match Command::new(&executable).current_dir(&root).spawn() {
+            Ok(child) => {
+                self.running_game = Some(child);
+                self.race_ini_restore = Some(restore);
+                self.status_message = format!("Assetto Corsa iniciado. Configuração: {}", race_ini.display());
+            }
+            Err(error) => {
+                let restore_message = restore.restore().err();
+                self.status_message = match restore_message {
+                    Some(restore_error) => format!("Falha ao iniciar o jogo: {error}. {restore_error}"),
+                    None => format!("Falha ao iniciar o jogo: {error}"),
+                };
+            }
+        }
+    }
+
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
         let track_options = self.tracks_cache.clone();
@@ -1314,8 +1454,16 @@ impl GcLauncherApp {
                 self.selected_drive_preset = None;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_sized([104.0, 31.0], egui::Button::new(RichText::new("▶  GO").strong()).fill(ACCENT)).clicked() {
-                    self.status_message = "A criação da sessão ainda não está conectada ao Assetto Corsa.".into();
+                if ui.add_enabled(self.running_game.is_none(), egui::Button::new(RichText::new("▶  GO").strong()).fill(ACCENT).min_size(Vec2::new(104.0, 31.0))).clicked() {
+                    self.start_quick_drive();
+                }
+                if ui.add_enabled(self.running_game.is_none() && quick_drive::previous_race_ini_available(),
+                    egui::Button::new("Restore race.ini").min_size(Vec2::new(116.0, 31.0)))
+                    .on_hover_text("Restaurar a configuração anterior do Assetto Corsa após fechar o jogo").clicked() {
+                    self.status_message = match quick_drive::restore_previous_race_ini() {
+                        Ok(()) => "Configuração anterior do Assetto Corsa restaurada.".into(),
+                        Err(error) => error,
+                    };
                 }
             });
         });
@@ -1959,6 +2107,24 @@ impl eframe::App for GcLauncherApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        let finished = match self.running_game.as_mut() {
+            Some(child) => match child.try_wait() {
+                Ok(Some(status)) => Some(Ok(status)),
+                Ok(None) => None,
+                Err(error) => Some(Err(error.to_string())),
+            },
+            None => None,
+        };
+        if let Some(result) = finished {
+            self.running_game = None;
+            let restore_result = self.race_ini_restore.take().map(RaceIniRestore::restore).unwrap_or(Ok(()));
+            self.status_message = match (result, restore_result) {
+                (Ok(status), Ok(())) => format!("Assetto Corsa encerrado ({}). race.ini original restaurado.", status),
+                (Ok(status), Err(error)) => format!("Assetto Corsa encerrado ({}), mas houve falha ao restaurar race.ini: {}", status, error),
+                (Err(error), Ok(())) => format!("Não foi possível acompanhar o processo do jogo: {}. race.ini restaurado.", error),
+                (Err(error), Err(restore_error)) => format!("Erro do processo: {}. Erro ao restaurar race.ini: {}", error, restore_error),
+            };
+        }
         egui::TopBottomPanel::top("top_toolbar")
             .exact_height(48.0)
             .frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0, BORDER)))
