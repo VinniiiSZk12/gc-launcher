@@ -1434,7 +1434,8 @@ impl GcLauncherApp {
                     }
                 });
                 ui.checkbox(&mut self.drive_use_custom_data, "Use unpacked data if available");
-                ui.checkbox(&mut self.drive_extended_physics, "Use extended physics");
+                ui.checkbox(&mut self.drive_extended_physics, "Use extended physics")
+                    .on_hover_text("Requires active CSP and unpacked data for the selected car. The car.ini change is backed up and restored after the game closes.");
                 ui.add_space(12.0);
                 ui.separator();
                 ui.add_space(8.0);
