@@ -42,6 +42,10 @@ pub struct SessionConfig {
     pub wind_direction: f32,
     pub weather: String,
     pub track_state: String,
+    pub track_session_start: f32,
+    pub track_session_transfer: f32,
+    pub track_randomness: f32,
+    pub track_lap_gain: f32,
     pub ghost_car: bool,
     pub record_ghost: bool,
     pub ghost_advantage: f32,
@@ -128,7 +132,7 @@ fn weather_id(value: &str) -> String {
     }
 }
 
-fn track_properties(value: &str) -> (u8, u32, u32, u32, u32) {
+pub fn track_properties(value: &str) -> (u8, u32, u32, u32, u32) {
     match value {
         "Dusty" => (0, 86, 50, 1, 30),
         "Old" => (1, 89, 80, 3, 50),
@@ -280,9 +284,13 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     };
     writeln!(output, "\n[GROOVE]\nVIRTUAL_LAPS={}\nMAX_LAPS={}\nSTARTING_LAPS={}",
         virtual_laps, max_laps, starting_laps).unwrap();
-    let (preset, grip_start, grip_transfer, randomness, lap_gain) = track_properties(&config.track_state);
+    let (preset, _, _, _, _) = track_properties(&config.track_state);
     writeln!(output, "\n[DYNAMIC_TRACK]\nPRESET={}\nSESSION_START={}\nSESSION_TRANSFER={}\nRANDOMNESS={}\nLAP_GAIN={}",
-        preset, grip_start, grip_transfer, randomness, lap_gain).unwrap();
+        preset,
+        number(config.track_session_start, 0.0, 100.0),
+        number(config.track_session_transfer, 0.0, 100.0),
+        number(config.track_randomness, 0.0, 10.0),
+        number(config.track_lap_gain, 0.0, 1000.0)).unwrap();
     writeln!(output, "\n[LAP_INVALIDATOR]\nALLOWED_TYRES_OUT=-1").unwrap();
     writeln!(output, "\n[TEMPERATURE]\nAMBIENT={:.0}\nROAD={:.0}", ambient, road).unwrap();
     writeln!(output, "\n[WEATHER]\nNAME={}", weather_id(&config.weather)).unwrap();
@@ -836,6 +844,8 @@ mod tests {
             time_multiplier: 1.0,
             ambient_temperature: 22.0, wind_speed: 4.0, wind_direction: 180.0,
             weather: "Clear".into(), track_state: "Optimum".into(),
+            track_session_start: 100.0, track_session_transfer: 100.0,
+            track_randomness: 0.0, track_lap_gain: 1.0,
             ghost_car: false, record_ghost: false, ghost_advantage: 0.5,
             abs: true, traction_control: false, auto_clutch: true,
             fuel: true, tyre_wear: true, damage: true, tyre_blankets: false,
@@ -866,6 +876,10 @@ mod tests {
         let ini = render_race_ini(&base_config()).unwrap();
         assert!(ini.contains("CARS=2"));
         assert!(ini.contains("PRESET=5"));
+        assert!(ini.contains("SESSION_START=100.00"));
+        assert!(ini.contains("SESSION_TRANSFER=100.00"));
+        assert!(ini.contains("RANDOMNESS=0.00"));
+        assert!(ini.contains("LAP_GAIN=1.00"));
         assert!(ini.contains("DRIVER_NAME=Test Driver"));
         assert!(ini.contains("NATIONALITY=BRA"));
         assert!(ini.contains("SETUP=High Downforce"));
@@ -916,6 +930,22 @@ mod tests {
         assert!(render_race_ini(&config).unwrap().contains("TIME_MULT=12.50"));
         config.time_multiplier = 100.0;
         assert!(render_race_ini(&config).unwrap().contains("TIME_MULT=60.00"));
+    }
+
+    #[test]
+    fn custom_track_grip_values_override_the_selected_preset() {
+        let mut config = base_config();
+        config.track_state = "Dusty".into();
+        config.track_session_start = 91.5;
+        config.track_session_transfer = 72.0;
+        config.track_randomness = 4.0;
+        config.track_lap_gain = 250.0;
+        let ini = render_race_ini(&config).unwrap();
+        assert!(ini.contains("PRESET=0"));
+        assert!(ini.contains("SESSION_START=91.50"));
+        assert!(ini.contains("SESSION_TRANSFER=72.00"));
+        assert!(ini.contains("RANDOMNESS=4.00"));
+        assert!(ini.contains("LAP_GAIN=250.00"));
     }
 
     #[test]
