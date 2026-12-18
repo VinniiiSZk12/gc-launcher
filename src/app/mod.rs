@@ -292,7 +292,7 @@ impl GcLauncherApp {
                 ] {
                     let selected = self.settings_page == p;
                     let fill = if selected { Color32::from_rgb(43, 83, 116) } else { Color32::TRANSPARENT };
-                    egui::Frame::none().fill(fill).rounding(5.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(&mut cols[0], |ui| {
+                    egui::Frame::none().fill(fill).rounding(5.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         if ui.selectable_label(selected, RichText::new(label).strong().size(12.0)).clicked() { self.settings_page = p; }
                         ui.label(RichText::new(hint).size(9.0).color(MUTED));
