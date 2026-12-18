@@ -1293,7 +1293,20 @@ impl GcLauncherApp {
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("ASSISTS").size(9.0).strong().color(MUTED));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("⋯"); });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.menu_button("⋯", |ui| {
+                            if ui.button("Restore default assists").clicked() {
+                                self.enable_abs = false;
+                                self.enable_tc = false;
+                                self.auto_clutch = false;
+                                self.fuel = true;
+                                self.tyre_wear = true;
+                                self.damage = true;
+                                self.drive_tyre_blankets = false;
+                                ui.close_menu();
+                            }
+                        });
+                    });
                 });
                 ui.checkbox(&mut self.enable_abs, "ABS");
                 ui.checkbox(&mut self.enable_tc, "Traction control");
@@ -1320,8 +1333,16 @@ impl GcLauncherApp {
                             }
                         });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let _ = ui.button("⚙");
-                        let _ = ui.button("?");
+                        ui.menu_button("⚙", |ui| {
+                            ui.checkbox(&mut self.show_advanced, "Show advanced options");
+                            ui.checkbox(&mut self.drive_manual_grid, "Customize opponent grid");
+                        });
+                        ui.menu_button("?", |ui| {
+                            ui.label("Quick Drive builds a local Assetto Corsa session.");
+                            ui.separator();
+                            ui.label("Choose a car, track and session mode, then configure weather, assists and opponents.");
+                            ui.label("Use GO to start the game. The previous race and assists files are restored when the game closes.");
+                        });
                     });
                 });
                 ui.add_space(7.0);
