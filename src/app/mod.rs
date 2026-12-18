@@ -70,6 +70,8 @@ struct QuickDrivePreset {
     #[serde(default)]
     manual_grid: bool,
     #[serde(default)]
+    random_starting_position: bool,
+    #[serde(default)]
     opponents_grid: Vec<QuickDriveOpponent>,
     #[serde(default)]
     ghost_car: bool,
@@ -120,7 +122,7 @@ pub struct GcLauncherApp {
     drive_laps: u32, drive_session_duration: f32, drive_ai_level: f32, drive_ai_level_min: f32,
     drive_aggression_min: f32, drive_jump_start_penalty: String,
     drive_ghost_car: bool, drive_do_not_record_ghost: bool, drive_ghost_advantage: f32,
-    drive_manual_grid: bool, drive_opponents_grid: Vec<QuickDriveOpponent>,
+    drive_manual_grid: bool, drive_random_position: bool, drive_opponents_grid: Vec<QuickDriveOpponent>,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
@@ -188,6 +190,7 @@ impl GcLauncherApp {
             drive_do_not_record_ghost: saved_bool("gc.drive_do_not_record_ghost", false),
             drive_ghost_advantage: saved_f32("gc.drive_ghost_advantage", 0.5).clamp(0.0, 5.0),
             drive_manual_grid,
+            drive_random_position: saved_bool("gc.drive_random_position", false),
             drive_opponents_grid,
             drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "Clear".into()),
             drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
@@ -780,7 +783,8 @@ impl GcLauncherApp {
             session: self.session, laps: self.drive_laps, session_duration: self.drive_session_duration,
             ai_level: self.drive_ai_level, ai_level_min: self.drive_ai_level_min,
             aggression_min: self.drive_aggression_min, jump_start_penalty: self.drive_jump_start_penalty.clone(),
-            manual_grid: self.drive_manual_grid, opponents_grid: self.drive_opponents_grid.clone(),
+            manual_grid: self.drive_manual_grid, random_starting_position: self.drive_random_position,
+            opponents_grid: self.drive_opponents_grid.clone(),
             ghost_car: self.drive_ghost_car,
             do_not_record_ghost: self.drive_do_not_record_ghost, ghost_advantage: self.drive_ghost_advantage,
             time: self.drive_time, temperature: self.drive_temperature,
@@ -808,6 +812,7 @@ impl GcLauncherApp {
         self.drive_ai_level_min = preset.ai_level_min.clamp(0.0, self.drive_ai_level);
         self.drive_jump_start_penalty = preset.jump_start_penalty.clone();
         self.drive_manual_grid = preset.manual_grid;
+        self.drive_random_position = preset.random_starting_position;
         self.drive_opponents_grid = preset.opponents_grid.iter().take(29).cloned().map(|mut opponent| {
             if !self.cars_cache.iter().any(|car| car.id == opponent.car_id) {
                 opponent.car_id = self.selected_car.clone();
@@ -1058,7 +1063,14 @@ impl GcLauncherApp {
                                     ui.add(egui::Slider::new(&mut self.drive_opponents, 1.0..=29.0).show_value(true));
                                 }
                                 ui.label(RichText::new("STARTING POSITION").size(9.0).strong().color(MUTED));
-                                ui.add(egui::Slider::new(&mut self.drive_position, 1.0..=30.0).show_value(true));
+                                ui.checkbox(&mut self.drive_random_position, "Random position");
+                                let grid_limit = if self.drive_manual_grid {
+                                    (self.drive_opponents_grid.len() + 1).max(1) as f32
+                                } else { 30.0 };
+                                self.drive_position = self.drive_position.clamp(1.0, grid_limit);
+                                ui.add_enabled_ui(!self.drive_random_position, |ui| {
+                                    ui.add(egui::Slider::new(&mut self.drive_position, 1.0..=grid_limit).show_value(true));
+                                });
                                 ui.label(RichText::new("RACE LAPS").size(9.0).strong().color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.drive_laps, 1..=100).show_value(true).suffix(" laps"));
                                 ui.label(RichText::new("AI STRENGTH RANGE").size(9.0).strong().color(MUTED));
@@ -1886,6 +1898,7 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_do_not_record_ghost", self.drive_do_not_record_ghost.to_string());
         storage.set_string("gc.drive_ghost_advantage", self.drive_ghost_advantage.to_string());
         storage.set_string("gc.drive_manual_grid", self.drive_manual_grid.to_string());
+        storage.set_string("gc.drive_random_position", self.drive_random_position.to_string());
         if let Ok(value) = serde_json::to_string(&self.drive_opponents_grid) {
             storage.set_string("gc.drive_opponents_grid", value);
         }
@@ -2091,6 +2104,7 @@ mod quick_drive_tests {
         assert!(!preset.do_not_record_ghost);
         assert_eq!(preset.ghost_advantage, 0.5);
         assert!(!preset.manual_grid);
+        assert!(!preset.random_starting_position);
         assert!(preset.opponents_grid.is_empty());
     }
     
