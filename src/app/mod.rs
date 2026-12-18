@@ -19,7 +19,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
-    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, favorite_items: Vec<String>,
+    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_track: String, selected_layout: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
@@ -36,7 +36,7 @@ impl GcLauncherApp {
         };
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
+            drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
@@ -277,13 +277,14 @@ impl GcLauncherApp {
 
     fn library_page(&mut self, ui: &mut egui::Ui, cars: bool) {
         self.header(ui, if cars { "Carros" } else { "Pistas" }, if cars { "Biblioteca de carros instalados" } else { "Biblioteca de pistas e layouts instalados" });
+        let search_text = if cars { &mut self.cars_search } else { &mut self.tracks_search };
         egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).rounding(7.0).inner_margin(egui::Margin::symmetric(11.0, 9.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add_sized([ui.available_width().min(330.0), 30.0], egui::TextEdit::singleline(&mut self.search).hint_text(if cars { "Pesquisar carros, marcas ou IDs..." } else { "Pesquisar pistas, países ou layouts..." }));
+                ui.add_sized([ui.available_width().min(330.0), 30.0], egui::TextEdit::singleline(search_text).hint_text(if cars { "Pesquisar carros, marcas ou IDs..." } else { "Pesquisar pistas, países ou layouts..." }));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let _ = ui.button("↻");
                     egui::ComboBox::from_id_source(if cars { "cars_sort" } else { "tracks_sort" })
-                        .selected_text(["Nome", "Identificador", "Categoria"][self.library_sort.min(2)])
+                        .selected_text(["Nome", "Identificador", "Categoria"][if cars { self.cars_sort } else { self.tracks_sort }.min(2)])
                         .width(125.0)
                         .show_ui(ui, |ui| {
                             if cars {
@@ -317,7 +318,7 @@ impl GcLauncherApp {
             ("Spa-Francorchamps", "Bélgica · Grand Prix", "ks_spa"), ("Monza", "Itália · Grand Prix", "ks_monza"),
             ("Silverstone", "Reino Unido · GP", "ks_silverstone"), ("Suzuka", "Japão · Grand Prix", "ks_suzuka")
         ] };
-        let query = self.search.trim().to_lowercase();
+        let query = (if cars { self.cars_search.trim() } else { self.tracks_search.trim() }).to_lowercase();
         let mut visible: Vec<_> = examples.iter().filter(|(name, meta, id)| {
             let matches_query = query.is_empty() || name.to_lowercase().contains(&query)
                 || meta.to_lowercase().contains(&query) || id.to_lowercase().contains(&query);
@@ -375,7 +376,7 @@ impl GcLauncherApp {
                     ui.label(RichText::new("⌕").size(28.0).color(MUTED));
                     ui.label(RichText::new("Nenhum resultado para esta pesquisa").strong());
                     ui.label(RichText::new("Tente outro nome, marca ou identificador.").size(10.0).color(MUTED));
-                    if ui.button("Limpar pesquisa").clicked() { self.search.clear(); }
+                    if ui.button("Limpar pesquisa").clicked() { if cars { self.cars_search.clear(); } else { self.tracks_search.clear(); } }
                     ui.add_space(15.0);
                 });
             });
@@ -463,7 +464,7 @@ impl GcLauncherApp {
                 ui.add_space(9.0);
                 ui.label(RichText::new("INFORMAÇÕES DA BIBLIOTECA").size(9.0).strong().color(MUTED));
                 info_row(ui, "Itens detectados", &count.to_string());
-                info_row(ui, "Pesquisa", if self.search.is_empty() { "Sem filtro" } else { "Texto informado" });
+                info_row(ui, "Pesquisa", if if cars { self.cars_search.is_empty() } else { self.tracks_search.is_empty() } { "Sem filtro" } else { "Texto informado" });
                 ui.add_space(5.0);
                 ui.label(RichText::new("Os cartões e os dados de exemplo são elementos de interface. O scanner ainda não associa cada pasta a estes registros.").size(9.0).color(MUTED));
             });
@@ -807,7 +808,7 @@ impl GcLauncherApp {
         ui.horizontal(|ui| {
             ui.add_sized(
                 [ui.available_width().min(300.0), 30.0],
-                egui::TextEdit::singleline(&mut self.search).hint_text("Pesquisar nesta seção..."),
+                egui::TextEdit::singleline(&mut self.section_search).hint_text("Pesquisar nesta seção..."),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let _ = ui.button("↻ Atualizar");
