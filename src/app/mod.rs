@@ -766,7 +766,6 @@ impl GcLauncherApp {
         self.drive_session_duration = preset.session_duration.clamp(1.0, 180.0);
         self.drive_ai_level = preset.ai_level.clamp(0.0, 100.0);
         self.drive_ai_level_min = preset.ai_level_min.clamp(0.0, self.drive_ai_level);
-        self.drive_aggression_min = preset.aggression_min.clamp(0.0, self.drive_aggression);
         self.drive_jump_start_penalty = preset.jump_start_penalty.clone();
         self.drive_ghost_car = preset.ghost_car;
         self.drive_do_not_record_ghost = preset.do_not_record_ghost;
@@ -780,6 +779,7 @@ impl GcLauncherApp {
         self.drive_opponents = preset.opponents.clamp(1.0, 29.0);
         self.drive_position = preset.position.clamp(1.0, 30.0);
         self.drive_aggression = preset.aggression.clamp(0.0, 100.0);
+        self.drive_aggression_min = preset.aggression_min.clamp(0.0, self.drive_aggression);
         self.drive_density = preset.density.clamp(0.0, 100.0);
         self.drive_weather = preset.weather.clone();
         self.drive_track_state = preset.track_state.clone();
@@ -1920,6 +1920,9 @@ mod quick_drive_tests {
         assert_eq!(preset.laps, 5);
         assert_eq!(preset.session_duration, 20.0);
         assert_eq!(preset.ai_level, 90.0);
+        assert_eq!(preset.ai_level_min, 85.0);
+        assert_eq!(preset.aggression_min, 0.0);
+        assert_eq!(preset.jump_start_penalty, "Disabled");
         assert!(!preset.ghost_car);
         assert!(!preset.do_not_record_ghost);
         assert_eq!(preset.ghost_advantage, 0.5);
