@@ -16,6 +16,9 @@ const GREEN: Color32 = Color32::from_rgb(91, 183, 127);
 enum Page { Home, Drive, Cars, Tracks, Content, Weather, Showrooms, Apps, Downloads, Settings, About }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage { General, Assetto, Controls, Video, Audio, Csp, Content, Developer }
+fn default_race_laps() -> u32 { 5 }
+fn default_session_duration() -> f32 { 20.0 }
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct QuickDrivePreset {
     name: String,
@@ -24,6 +27,10 @@ struct QuickDrivePreset {
     selected_track: String,
     selected_layout: String,
     session: usize,
+    #[serde(default = "default_race_laps")]
+    laps: u32,
+    #[serde(default = "default_session_duration")]
+    session_duration: f32,
     time: f32,
     temperature: f32,
     wind_speed: f32,
@@ -64,6 +71,7 @@ pub struct GcLauncherApp {
     drive_time: f32, drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
+    drive_laps: u32, drive_session_duration: f32,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>,
@@ -105,6 +113,8 @@ impl GcLauncherApp {
             drive_ballast: saved_f32("gc.drive_ballast", 0.0), drive_restrictor: saved_f32("gc.drive_restrictor", 0.0),
             drive_opponents: saved_f32("gc.drive_opponents", 19.0), drive_position: saved_f32("gc.drive_position", 1.0),
             drive_aggression: saved_f32("gc.drive_aggression", 50.0), drive_density: saved_f32("gc.drive_density", 80.0),
+            drive_laps: saved_value("gc.drive_laps").and_then(|value| value.parse::<u32>().ok()).unwrap_or(5).clamp(1, 100),
+            drive_session_duration: saved_f32("gc.drive_session_duration", 20.0).clamp(1.0, 180.0),
             drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "Clear".into()),
             drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
             drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
@@ -692,7 +702,8 @@ impl GcLauncherApp {
             selected_skin: self.selected_skin.clone(),
             selected_track: self.selected_track.clone(),
             selected_layout: self.selected_layout.clone(),
-            session: self.session, time: self.drive_time, temperature: self.drive_temperature,
+            session: self.session, laps: self.drive_laps, session_duration: self.drive_session_duration,
+            time: self.drive_time, temperature: self.drive_temperature,
             wind_speed: self.drive_wind_speed, wind_direction: self.drive_wind_direction,
             ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
             position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
@@ -711,6 +722,8 @@ impl GcLauncherApp {
         self.selected_track = preset.selected_track.clone();
         self.selected_layout = preset.selected_layout.clone();
         self.session = preset.session.min(7);
+        self.drive_laps = preset.laps.clamp(1, 100);
+        self.drive_session_duration = preset.session_duration.clamp(1.0, 180.0);
         self.drive_time = preset.time.clamp(0.0, 24.0);
         self.drive_temperature = preset.temperature.clamp(0.0, 40.0);
         self.drive_wind_speed = preset.wind_speed.clamp(0.0, 30.0);
@@ -922,6 +935,8 @@ impl GcLauncherApp {
                     columns[0].vertical(|ui| {
                         match self.session {
                             0 | 1 => {
+                                ui.label(RichText::new("SESSION DURATION").size(9.0).strong().color(MUTED));
+                                ui.add(egui::Slider::new(&mut self.drive_session_duration, 1.0..=180.0).show_value(true).suffix(" min"));
                                 ui.checkbox(&mut self.drive_penalties, "Penalties");
                                 ui.add_space(10.0);
                                 ui.label(RichText::new("START FROM").size(9.0).strong().color(MUTED));
@@ -936,6 +951,8 @@ impl GcLauncherApp {
                                 ui.add(egui::Slider::new(&mut self.drive_opponents, 1.0..=29.0).show_value(true));
                                 ui.label(RichText::new("STARTING POSITION").size(9.0).strong().color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.drive_position, 1.0..=30.0).show_value(true));
+                                ui.label(RichText::new("RACE LAPS").size(9.0).strong().color(MUTED));
+                                ui.add(egui::Slider::new(&mut self.drive_laps, 1..=100).show_value(true).suffix(" laps"));
                             }
                             3 => {
                                 ui.checkbox(&mut self.show_advanced, "Show best lap reference");
@@ -944,6 +961,8 @@ impl GcLauncherApp {
                             4 => {
                                 ui.label(RichText::new("TRAFFIC DENSITY").size(9.0).strong().color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.drive_density, 0.0..=100.0).show_value(true).suffix("%"));
+                                ui.label(RichText::new("SESSION DURATION").size(9.0).strong().color(MUTED));
+                                ui.add(egui::Slider::new(&mut self.drive_session_duration, 1.0..=180.0).show_value(true).suffix(" min"));
                             }
                             _ => {
                                 ui.label(RichText::new("SESSION RULES").size(9.0).strong().color(MUTED));
@@ -1612,6 +1631,8 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_position", self.drive_position.to_string());
         storage.set_string("gc.drive_aggression", self.drive_aggression.to_string());
         storage.set_string("gc.drive_density", self.drive_density.to_string());
+        storage.set_string("gc.drive_laps", self.drive_laps.to_string());
+        storage.set_string("gc.drive_session_duration", self.drive_session_duration.to_string());
         storage.set_string("gc.drive_weather", self.drive_weather.clone());
         storage.set_string("gc.drive_track_state", self.drive_track_state.clone());
         storage.set_string("gc.drive_penalties", self.drive_penalties.to_string());
