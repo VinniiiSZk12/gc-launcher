@@ -1482,7 +1482,7 @@ impl GcLauncherApp {
                                         if ui.small_button("✕").on_hover_text("Remove opponent").clicked() {
                                             remove_opponent = Some(index);
                                         }
-                                        if ui.add_enabled(self.drive_opponents_grid.len() < 29, egui::Button::new("⧉"))
+                                        if ui.add_enabled(opponent_count < 29, egui::Button::new("⧉"))
                                             .on_hover_text("Duplicate opponent with the same car and settings").clicked() {
                                             duplicate_opponent = Some(index);
                                         }
