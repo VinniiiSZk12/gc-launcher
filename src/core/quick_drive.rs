@@ -222,7 +222,11 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
                 u8::from(config.record_ghost || config.ghost_car)).unwrap();
             value
         },
-        4 => format!("[SESSION_0]\nNAME=Track Day\nTYPE=2\nDURATION_MINUTES=720\nSPAWN_SET=PIT\n__SPEED_LIMIT=0\n"),
+        4 => {
+            let mut value = session_section("Track Day", 2, config.duration_minutes, "PIT");
+            value.push_str("__SPEED_LIMIT=0\n");
+            value
+        },
         5 => session_section("Drift Session", 6, config.duration_minutes, "PIT"),
         6 => format!("[SESSION_0]\nNAME=Drag Race\nTYPE=7\nSPAWN_SET=START\nMATCHES=10\n"),
         7 => session_section("Time Attack", 5, config.duration_minutes, "START"),
@@ -543,6 +547,19 @@ mod tests {
         let _ = fs::remove_dir_all(profile);
     }
 
+
+    #[test]
+    fn track_day_uses_configured_duration_and_opponent_grid() {
+        let mut config = base_config();
+        config.session = 4;
+        config.duration_minutes = 45.0;
+        let ini = render_race_ini(&config).unwrap();
+        assert!(ini.contains("CARS=2"));
+        assert!(ini.contains("NAME=Track Day"));
+        assert!(ini.contains("DURATION_MINUTES=45.00"));
+        assert!(ini.contains("SPAWN_SET=PIT"));
+        assert!(ini.contains("__SPEED_LIMIT=0"));
+    }
 
     #[test]
     fn drag_session_creates_a_second_car_and_drag_match_settings() {
