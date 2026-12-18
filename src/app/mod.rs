@@ -1466,6 +1466,11 @@ impl GcLauncherApp {
                                     }
                                     self.drive_opponents = self.drive_opponents_grid.len() as f32;
                                 }
+                                if ui.add_enabled(!self.drive_opponents_grid.is_empty(), egui::Button::new("Clear roster"))
+                                    .on_hover_text("Remove every opponent from the custom grid").clicked() {
+                                    self.drive_opponents_grid.clear();
+                                    self.drive_opponents = 0.0;
+                                }
                             });
                         });
                         if self.drive_opponents_grid.is_empty() {
