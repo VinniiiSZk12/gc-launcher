@@ -318,6 +318,13 @@ fn write_config_file(directory: &std::path::Path, filename: &str, content: &str)
     let generated_marker = directory.join(format!("{filename}.gc-generated"));
     let temporary = directory.join(format!("{filename}.gc-tmp"));
 
+    if backup.exists() {
+        return Err(format!(
+            "Já existe um backup pendente para {}. Restaure as configurações anteriores antes de iniciar outra sessão.",
+            target.display()
+        ));
+    }
+
     if target.is_file() && !backup.exists() {
         fs::copy(&target, &backup)
             .map_err(|error| format!("Não foi possível preservar {}: {error}", target.display()))?;
@@ -537,6 +544,24 @@ mod tests {
         restore.restore().unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "ORIGINAL_CONFIG=1");
         assert_eq!(fs::read_to_string(cfg.join("assists.ini")).unwrap(), "ORIGINAL_ASSISTS=1");
+        let _ = fs::remove_dir_all(profile);
+    }
+
+    #[test]
+    fn pending_backup_prevents_overwriting_the_original_configuration() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let profile = std::env::temp_dir().join(format!("gc-race-pending-{nonce}"));
+        let cfg = profile.join("Documents").join("Assetto Corsa").join("cfg");
+        fs::create_dir_all(&cfg).unwrap();
+        fs::write(cfg.join("race.ini"), "CURRENT_CONFIG=1").unwrap();
+        fs::write(cfg.join("race.ini.gc-backup"), "ORIGINAL_CONFIG=1").unwrap();
+
+        let result = write_race_ini_for_profile(&profile, &base_config());
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(cfg.join("race.ini")).unwrap(), "CURRENT_CONFIG=1");
+        assert_eq!(fs::read_to_string(cfg.join("race.ini.gc-backup")).unwrap(), "ORIGINAL_CONFIG=1");
         let _ = fs::remove_dir_all(profile);
     }
 
