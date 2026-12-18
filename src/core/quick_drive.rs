@@ -1,0 +1,256 @@
+use std::fmt::Write as _;
+
+#[derive(Clone, Debug)]
+pub struct Opponent {
+    pub car_id: String,
+    pub skin_id: String,
+    pub driver_name: String,
+    pub nationality: String,
+    pub ai_level: f32,
+    pub aggression: f32,
+    pub ballast: f32,
+    pub restrictor: f32,
+}
+
+#[derive(Clone, Debug)]
+pub struct SessionConfig {
+    pub session: usize,
+    pub car_id: String,
+    pub skin_id: String,
+    pub track_id: String,
+    pub track_layout: String,
+    pub laps: u32,
+    pub duration_minutes: f32,
+    pub weekend_practice_minutes: f32,
+    pub weekend_qualifying_minutes: f32,
+    pub ai_level: f32,
+    pub penalties: bool,
+    pub jump_start_penalty: String,
+    pub starting_position: u32,
+    pub random_starting_position: bool,
+    pub start_from: String,
+    pub player_ballast: f32,
+    pub player_restrictor: f32,
+    pub time_hours: f32,
+    pub ambient_temperature: f32,
+    pub wind_speed: f32,
+    pub wind_direction: f32,
+    pub weather: String,
+    pub track_state: String,
+    pub ghost_car: bool,
+    pub record_ghost: bool,
+    pub ghost_advantage: f32,
+    pub opponents: Vec<Opponent>,
+}
+
+fn id_value(value: &str, fallback: &str) -> String {
+    let cleaned = value.trim().chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.'))
+        .take(80).collect::<String>();
+    if cleaned.is_empty() { fallback.to_owned() } else { cleaned }
+}
+
+fn text_value(value: &str, max: usize) -> String {
+    value.chars().filter(|ch| !ch.is_control()).take(max).collect::<String>()
+}
+
+fn number(value: f32, min: f32, max: f32) -> String {
+    if value.is_finite() { format!("{:.2}", value.clamp(min, max)) } else { format!("{:.2}", min) }
+}
+
+fn weather_id(value: &str) -> &'static str {
+    match value {
+        "Few clouds" | "Mid clear" => "4_mid_clear",
+        "Heavy clouds" => "5_heavy_clouds",
+        "Light rain" => "6_light_rain",
+        "Thunderstorm" => "8_thunderstorm",
+        _ => "3_clear",
+    }
+}
+
+fn track_grip(value: &str) -> u32 {
+    match value {
+        "Fast" => 96,
+        "Green" => 90,
+        "Slow" => 80,
+        "Dusty" => 70,
+        "Old" => 60,
+        _ => 100,
+    }
+}
+
+fn start_id(value: &str, session: usize) -> &'static str {
+    if session == 3 { "HOTLAP_START" }
+    else if value == "Starting grid" { "START" }
+    else { "PIT" }
+}
+
+fn jump_start_id(value: &str) -> u8 {
+    match value {
+        "Pits" => 1,
+        "Drive-through" => 2,
+        _ => 0,
+    }
+}
+
+fn session_section(name: &str, session_type: u8, duration: f32, spawn: &str) -> String {
+    format!(
+        "[SESSION_0]\nNAME={}\nTYPE={}\nDURATION_MINUTES={}\nSPAWN_SET={}\n",
+        text_value(name, 48), session_type, number(duration, 0.0, 720.0), spawn
+    )
+}
+
+pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
+    if config.car_id.trim().is_empty() { return Err("Selecione um carro válido.".into()); }
+    if config.track_id.trim().is_empty() { return Err("Selecione uma pista válida.".into()); }
+    if config.opponents.len() > 29 { return Err("O grid não pode ter mais de 29 adversários.".into()); }
+
+    let car = id_value(&config.car_id, "");
+    let skin = id_value(&config.skin_id, "default");
+    let track = id_value(&config.track_id, "");
+    let layout = if config.track_layout.trim().is_empty() { String::new() } else { id_value(&config.track_layout, "") };
+    let time = if config.time_hours.is_finite() { config.time_hours.rem_euclid(24.0) } else { 14.0 };
+    let seconds = time * 3600.0;
+    let sun_angle = 16.0 * (seconds - 46800.0) / 3600.0;
+    let ambient = if config.ambient_temperature.is_finite() { config.ambient_temperature.clamp(0.0, 40.0) } else { 22.0 };
+    let road = ambient + 8.0;
+    let opponents = if matches!(config.session, 2 | 4 | 8) { &config.opponents[..] } else { &[] };
+    let mut output = String::new();
+
+    writeln!(output, "[HEADER]\nVERSION=2").unwrap();
+    writeln!(output, "\n[RACE]\nTRACK={}\nCONFIG_TRACK={}\nMODEL={}\nMODEL_CONFIG=\nSKIN={}\nCARS={}\nAI_LEVEL={}\nFIXED_SETUP=0\nPENALTIES={}\nJUMP_START_PENALTY={}\nRACE_LAPS={}\nDRIFT_MODE={}",
+        track, layout, car, skin, opponents.len() + 1, number(config.ai_level, 0.0, 100.0),
+        u8::from(config.penalties), jump_start_id(&config.jump_start_penalty),
+        config.laps.clamp(1, 100), u8::from(config.session == 5)).unwrap();
+
+    writeln!(output, "\n[REMOTE]\nACTIVE=0\nSERVER_IP=\nSERVER_PORT=\nNAME=\nTEAM=\nGUID=\nREQUESTED_CAR=\nPASSWORD=").unwrap();
+    writeln!(output, "\n[CAR_0]\nMODEL=-\nMODEL_CONFIG=\nSKIN={}\nSETUP=\nBALLAST={}\nRESTRICTOR={}\nDRIVER_NAME=GC Driver\nNATIONALITY=\nNATION_CODE=", skin,
+        number(config.player_ballast, 0.0, 200.0), number(config.player_restrictor, 0.0, 100.0)).unwrap();
+
+    for (index, opponent) in opponents.iter().enumerate() {
+        let model = id_value(&opponent.car_id, &car);
+        let opponent_skin = id_value(&opponent.skin_id, "default");
+        let driver = text_value(&opponent.driver_name, 48);
+        let nationality = text_value(&opponent.nationality, 32);
+        writeln!(output, "\n[CAR_{}]\nMODEL={}\nMODEL_CONFIG=\nSKIN={}\nSETUP=\nAI_LEVEL={}\nAI_AGGRESSION={}\nDRIVER_NAME={}\nBALLAST={}\nRESTRICTOR={}\nNATIONALITY={}\nNATION_CODE={}",
+            index + 1, model, opponent_skin, number(opponent.ai_level, 0.0, 100.0),
+            number(opponent.aggression, 0.0, 100.0), driver,
+            number(opponent.ballast, 0.0, 200.0), number(opponent.restrictor, 0.0, 100.0),
+            nationality, nationality.chars().take(3).collect::<String>().to_ascii_uppercase()).unwrap();
+    }
+
+    let session = match config.session {
+        1 => session_section("Qualifying", 2, config.duration_minutes, start_id(&config.start_from, 1)),
+        2 => {
+            let mut value = session_section("Race", 3, 0.0, "START");
+            value.push_str(&format!("LAPS={}\nSTARTING_POSITION={}\n", config.laps.clamp(1, 100),
+                if config.random_starting_position { 0 } else { config.starting_position.clamp(1, (opponents.len() + 1).max(1) as u32) }));
+            value
+        },
+        3 => {
+            let mut value = session_section("Hotlap", 4, 0.0, "HOTLAP_START");
+            value.push_str("[GHOST_CAR]\nRECORDING={}\nPLAYING={}\nSECONDS_ADVANTAGE={}\nLOAD={}\nFILE=\nENABLED=0\n",
+                u8::from(config.record_ghost), u8::from(config.ghost_car), number(config.ghost_advantage, 0.0, 5.0),
+                u8::from(config.record_ghost || config.ghost_car));
+            value
+        },
+        4 => format!("[SESSION_0]\nNAME=Track Day\nTYPE=2\nDURATION_MINUTES=720\nSPAWN_SET=PIT\n__SPEED_LIMIT=0\n"),
+        5 => session_section("Drift Session", 6, config.duration_minutes, "PIT"),
+        6 => format!("[SESSION_0]\nNAME=Drag Race\nTYPE=7\nSPAWN_SET=START\nMATCHES=10\n"),
+        7 => session_section("Time Attack", 5, config.duration_minutes, "START"),
+        8 => {
+            let mut value = session_section("Practice", 1, config.weekend_practice_minutes, "PIT");
+            value.push_str(&format!("\n[SESSION_1]\nNAME=Qualifying\nTYPE=2\nDURATION_MINUTES={}\nSPAWN_SET=PIT\n",
+                number(config.weekend_qualifying_minutes, 1.0, 180.0)));
+            value.push_str(&format!("\n[SESSION_2]\nNAME=Race\nTYPE=3\nDURATION_MINUTES=0\nSPAWN_SET=START\nLAPS={}\nSTARTING_POSITION={}\n",
+                config.laps.clamp(1, 100), if config.random_starting_position { 0 } else { config.starting_position.clamp(1, (opponents.len() + 1).max(1) as u32) }));
+            value
+        },
+        _ => session_section("Practice", 1, config.duration_minutes, start_id(&config.start_from, 0)),
+    };
+    output.push_str("\n");
+    output.push_str(&session);
+
+    if config.session != 3 {
+        writeln!(output, "\n[GHOST_CAR]\nRECORDING=0\nPLAYING=0\nSECONDS_ADVANTAGE=0\nLOAD=0\nFILE=\nENABLED=0").unwrap();
+    }
+    writeln!(output, "\n[LIGHTING]\nSUN_ANGLE={:.2}\nTIME_MULT=1\nCLOUD_SPEED=0.2", sun_angle).unwrap();
+    writeln!(output, "\n[GROOVE]\nVIRTUAL_LAPS=10\nMAX_LAPS=30\nSTARTING_LAPS=0").unwrap();
+    writeln!(output, "\n[DYNAMIC_TRACK]\nSESSION_START={}\nSESSION_TRANSFER=50\nRANDOMNESS=0\nLAP_GAIN=1", track_grip(&config.track_state)).unwrap();
+    writeln!(output, "\n[LAP_INVALIDATOR]\nALLOWED_TYRES_OUT=-1").unwrap();
+    writeln!(output, "\n[TEMPERATURE]\nAMBIENT={:.0}\nROAD={:.0}", ambient, road).unwrap();
+    writeln!(output, "\n[WEATHER]\nNAME={}", weather_id(&config.weather)).unwrap();
+    writeln!(output, "\n[WIND]\nSPEED_KMH_MIN={}\nSPEED_KMH_MAX={}\nDIRECTION_DEG={}",
+        number(config.wind_speed, 0.0, 30.0), number(config.wind_speed, 0.0, 30.0),
+        number(config.wind_direction, 0.0, 360.0)).unwrap();
+    writeln!(output, "\n[OPTIONS]\nUSE_MPH=0").unwrap();
+
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn base_config() -> SessionConfig {
+        SessionConfig {
+            session: 2, car_id: "ks_ferrari_sf15t".into(), skin_id: "default".into(),
+            track_id: "ks_barcelona".into(), track_layout: "layout_gp".into(),
+            laps: 5, duration_minutes: 20.0, weekend_practice_minutes: 10.0,
+            weekend_qualifying_minutes: 15.0, ai_level: 90.0, penalties: true,
+            jump_start_penalty: "Drive-through".into(), starting_position: 3,
+            random_starting_position: false, start_from: "Starting grid".into(),
+            player_ballast: 10.0, player_restrictor: 0.0, time_hours: 14.0,
+            ambient_temperature: 22.0, wind_speed: 4.0, wind_direction: 180.0,
+            weather: "Clear".into(), track_state: "Optimum".into(),
+            ghost_car: false, record_ghost: false, ghost_advantage: 0.5,
+            opponents: vec![Opponent {
+                car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(),
+                driver_name: "Driver 1".into(), nationality: "DEU".into(),
+                ai_level: 95.0, aggression: 60.0, ballast: 5.0, restrictor: 0.0,
+            }],
+        }
+    }
+
+    #[test]
+    fn race_ini_contains_player_grid_and_race_rules() {
+        let ini = render_race_ini(&base_config()).unwrap();
+        assert!(ini.contains("CARS=2"));
+        assert!(ini.contains("RACE_LAPS=5"));
+        assert!(ini.contains("JUMP_START_PENALTY=2"));
+        assert!(ini.contains("[CAR_1]"));
+        assert!(ini.contains("MODEL=ks_mercedes_amg_gt3"));
+        assert!(ini.contains("STARTING_POSITION=3"));
+        assert!(ini.contains("SUN_ANGLE=16.00"));
+    }
+
+    #[test]
+    fn weekend_ini_has_practice_qualifying_and_race_sessions() {
+        let mut config = base_config();
+        config.session = 8;
+        let ini = render_race_ini(&config).unwrap();
+        assert!(ini.contains("[SESSION_0]\nNAME=Practice\nTYPE=1"));
+        assert!(ini.contains("[SESSION_1]\nNAME=Qualifying\nTYPE=2"));
+        assert!(ini.contains("[SESSION_2]\nNAME=Race\nTYPE=3"));
+    }
+
+    #[test]
+    fn identifiers_and_driver_text_cannot_inject_ini_sections() {
+        let mut config = base_config();
+        config.car_id = "car\n[EVIL]".into();
+        config.opponents[0].driver_name = "driver\n[EVIL]=1".into();
+        let ini = render_race_ini(&config).unwrap();
+        assert!(!ini.contains("[EVIL]"));
+        assert!(ini.contains("MODEL=car"));
+    }
+
+    #[test]
+    fn invalid_selection_and_oversized_grid_are_rejected() {
+        let mut config = base_config();
+        config.car_id.clear();
+        assert!(render_race_ini(&config).is_err());
+        let mut config = base_config();
+        config.opponents = vec![config.opponents[0].clone(); 30];
+        assert!(render_race_ini(&config).is_err());
+    }
+}
