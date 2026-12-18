@@ -681,7 +681,7 @@ impl GcLauncherApp {
                                 ].iter().enumerate() {
                                     let selected = self.csp_category == i;
                                     if ui.selectable_label(selected, RichText::new(*name).strong().size(11.0)).clicked() {
-                                        self.content_tab = i;
+                                        self.csp_category = i;
                                     }
                                     ui.label(RichText::new(*desc).size(9.0).color(MUTED));
                                     ui.add_space(4.0);
@@ -689,10 +689,10 @@ impl GcLauncherApp {
                             });
                             Self::card(&mut cols[1], |ui| {
                                 let names = ["General Patch Settings","Graphics Adjustments","Weather FX","Rain FX","Track Adjustments","Car Instruments","New AI Behavior","GUI","Extra FX","Smart Shadows","Lighting FX","Particles FX","Tyres FX","General Patch"];
-                                let selected = names[self.content_tab.min(names.len()-1)];
+                                let selected = names[self.csp_category.min(names.len()-1)];
                                 ui.heading(RichText::new(selected).size(15.0));
                                 ui.separator();
-                                match self.content_tab {
+                                match self.csp_category {
                                     2 => {
                                         ui.checkbox(&mut self.weather_fx, "Enable WeatherFX");
                                         let mut transitions = true;
