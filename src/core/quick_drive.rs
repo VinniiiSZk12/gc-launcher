@@ -300,6 +300,49 @@ impl CarDataRestore {
     }
 }
 
+pub fn unpacked_data_restore_available(root: &std::path::Path) -> bool {
+    let cars = root.join("content").join("cars");
+    std::fs::read_dir(cars).ok().into_iter().flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+        .any(|entry| entry.path().join("data.acd.gc-backup").is_file())
+}
+
+pub fn restore_unpacked_data_for_root(root: &std::path::Path) -> Result<usize, String> {
+    use std::fs;
+    let canonical_root = root.canonicalize()
+        .map_err(|error| format!("Não foi possível validar a instalação: {error}"))?;
+    let cars = root.join("content").join("cars");
+    let entries = fs::read_dir(&cars)
+        .map_err(|error| format!("Não foi possível ler a biblioteca de carros: {error}"))?;
+    let mut restored = 0usize;
+    let mut errors = Vec::new();
+
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        let file_type = match entry.file_type() {
+            Ok(value) if value.is_dir() => value,
+            _ => continue,
+        };
+        let _ = file_type;
+        let Ok(canonical_car) = path.canonicalize() else { continue; };
+        if !canonical_car.starts_with(&canonical_root) { continue; }
+        let backup = path.join("data.acd.gc-backup");
+        let original = path.join("data.acd");
+        if !backup.is_file() { continue; }
+        if original.exists() {
+            errors.push(format!("{} já possui data.acd; o backup foi preservado.", path.file_name().unwrap_or_default().to_string_lossy()));
+            continue;
+        }
+        match fs::rename(&backup, &original) {
+            Ok(()) => restored += 1,
+            Err(error) => errors.push(format!("{}: {error}", original.display())),
+        }
+    }
+
+    if errors.is_empty() { Ok(restored) } else { Err(errors.join("; ")) }
+}
+
 pub fn prepare_unpacked_data(root: &std::path::Path, config: &SessionConfig) -> Result<Option<CarDataRestore>, String> {
     use std::fs;
     if !config.use_unpacked_data { return Ok(None); }
@@ -693,6 +736,22 @@ mod tests {
         assert_eq!(fs::read(player.join("data.acd")).unwrap(), b"player archive");
         assert_eq!(fs::read(opponent.join("data.acd")).unwrap(), b"opponent archive");
         assert!(!player.join("data.acd.gc-backup").exists());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn interrupted_unpacked_data_can_be_restored_from_installation_root() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let root = std::env::temp_dir().join(format!("gc-unpacked-recovery-{nonce}"));
+        let car = root.join("content/cars/ks_ferrari_sf15t");
+        fs::create_dir_all(car.join("data")).unwrap();
+        fs::write(car.join("data.acd.gc-backup"), b"original archive").unwrap();
+        assert!(unpacked_data_restore_available(&root));
+        assert_eq!(restore_unpacked_data_for_root(&root).unwrap(), 1);
+        assert_eq!(fs::read(car.join("data.acd")).unwrap(), b"original archive");
+        assert!(!unpacked_data_restore_available(&root));
         let _ = fs::remove_dir_all(root);
     }
 

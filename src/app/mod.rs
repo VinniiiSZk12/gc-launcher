@@ -1771,6 +1771,9 @@ impl GcLauncherApp {
                 }
                 self.selected_drive_preset = None;
             }
+            let data_restore_available = self.installation.as_ref()
+                .map(|installation| quick_drive::unpacked_data_restore_available(&installation.root))
+                .unwrap_or(false);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.add_enabled(self.running_game.is_none(), egui::Button::new(RichText::new("▶  GO").strong()).fill(ACCENT).min_size(Vec2::new(104.0, 31.0))).clicked() {
                     self.start_quick_drive();
@@ -1781,6 +1784,16 @@ impl GcLauncherApp {
                     self.status_message = match quick_drive::restore_previous_race_ini() {
                         Ok(()) => "Configuração anterior do Assetto Corsa restaurada.".into(),
                         Err(error) => error,
+                    };
+                }
+                if ui.add_enabled(self.running_game.is_none() && data_restore_available,
+                    egui::Button::new("Restore car data").min_size(Vec2::new(126.0, 31.0)))
+                    .on_hover_text("Recuperar data.acd caso o launcher tenha sido fechado antes da restauração automática").clicked() {
+                    self.status_message = match self.installation.as_ref()
+                        .map(|installation| quick_drive::restore_unpacked_data_for_root(&installation.root)) {
+                        Some(Ok(count)) => format!("Dados originais restaurados para {} carro(s).", count),
+                        Some(Err(error)) => error,
+                        None => "Instalação do Assetto Corsa não detectada.".into(),
                     };
                 }
             });
