@@ -1662,7 +1662,8 @@ impl GcLauncherApp {
         let remaining = ui.available_width();
         ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(Vec2::new(180.0, ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
-                ui.set_width(180.0);
+                egui::ScrollArea::vertical().max_height(ui.available_height()).show(ui, |ui| {
+                    ui.set_width(180.0);
                 ui.label(RichText::new("CAR SETTINGS").size(9.0).strong().color(MUTED));
                 ui.label(RichText::new("CAR SETUP").size(8.0).color(MUTED));
                 egui::ComboBox::from_id_source("qd_player_setup")
@@ -1761,6 +1762,7 @@ impl GcLauncherApp {
                 ui.checkbox(&mut self.fuel, "Fuel consumption");
                 ui.checkbox(&mut self.damage, "Mechanical damage");
                 ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
+                });
             });
             ui.add_space(18.0);
             ui.allocate_ui_with_layout(Vec2::new((remaining - 198.0).max(320.0), ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
