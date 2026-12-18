@@ -93,13 +93,14 @@ pub fn render_assists_ini(config: &SessionConfig) -> String {
     )
 }
 
-fn weather_id(value: &str) -> &'static str {
+fn weather_id(value: &str) -> String {
     match value {
-        "Few clouds" | "Mid clear" => "4_mid_clear",
-        "Heavy clouds" => "5_heavy_clouds",
-        "Light rain" => "6_light_rain",
-        "Thunderstorm" => "8_thunderstorm",
-        _ => "3_clear",
+        "Clear" | "3_clear" => "3_clear".into(),
+        "Few clouds" | "Mid clear" | "4_mid_clear" => "4_mid_clear".into(),
+        "Heavy clouds" | "5_heavy_clouds" => "5_heavy_clouds".into(),
+        "Light rain" | "6_light_rain" => "6_light_rain".into(),
+        "Thunderstorm" | "8_thunderstorm" => "8_thunderstorm".into(),
+        custom => setup_value(custom),
     }
 }
 
@@ -462,6 +463,13 @@ mod tests {
         assert!(assists.contains("AUTO_CLUTCH=1"));
         assert!(assists.contains("FUEL_RATE=1"));
         assert!(assists.contains("TYRE_WEAR=1"));
+    }
+
+    #[test]
+    fn weather_mapping_preserves_installed_custom_weather_ids() {
+        assert_eq!(weather_id("Clear"), "3_clear");
+        assert_eq!(weather_id("6_light_rain"), "6_light_rain");
+        assert_eq!(weather_id("sol_custom_weather"), "sol_custom_weather");
     }
 
     #[test]

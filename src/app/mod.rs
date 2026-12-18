@@ -30,6 +30,41 @@ fn default_ghost_advantage() -> f32 { 0.5 }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
 
+fn default_weather_options() -> Vec<String> {
+    vec![
+        "3_clear".into(), "4_mid_clear".into(), "5_heavy_clouds".into(),
+        "6_light_rain".into(), "8_thunderstorm".into(),
+    ]
+}
+
+fn scan_weather_options(root: &std::path::Path) -> Vec<String> {
+    let directory = root.join("content").join("weather");
+    let mut options = std::fs::read_dir(directory).ok().into_iter().flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| !name.is_empty() && !name.contains(['/', '\\', '[', ']', '=']))
+        .collect::<Vec<_>>();
+    options.sort_by_key(|name| name.to_ascii_lowercase());
+    for standard in default_weather_options() {
+        if !options.iter().any(|value| value.eq_ignore_ascii_case(&standard)) {
+            options.push(standard);
+        }
+    }
+    options
+}
+
+fn weather_label(value: &str) -> &str {
+    match value {
+        "Clear" | "3_clear" => "Clear",
+        "Few clouds" | "Mid clear" | "4_mid_clear" => "Few clouds",
+        "Heavy clouds" | "5_heavy_clouds" => "Heavy clouds",
+        "Light rain" | "6_light_rain" => "Light rain",
+        "Thunderstorm" | "8_thunderstorm" => "Thunderstorm",
+        other => other,
+    }
+}
+
 fn shuffled_indices(length: usize, seed: usize) -> Vec<usize> {
     let mut indices = (0..length).collect::<Vec<_>>();
     let mut state = (seed as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
@@ -163,6 +198,7 @@ pub struct GcLauncherApp {
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
     setup_cache: HashMap<String, Vec<String>>,
+    weather_options: Vec<String>,
     running_game: Option<Child>,
     race_ini_restore: Option<RaceIniRestore>,
 }
@@ -178,6 +214,9 @@ impl GcLauncherApp {
             crate::core::content::scan_cars(&ac.root.join("content").join("cars")),
             crate::core::content::scan_tracks(&ac.root.join("content").join("tracks")),
         )).unwrap_or_default();
+        let weather_options = installation.as_ref()
+            .map(|ac| scan_weather_options(&ac.root))
+            .unwrap_or_else(default_weather_options);
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(8);
         let drive_presets = saved_value("gc.drive_presets").and_then(|value| serde_json::from_str::<Vec<QuickDrivePreset>>(&value).ok()).unwrap_or_default();
@@ -247,6 +286,7 @@ impl GcLauncherApp {
             selected_drive_preset,
             drive_preset_name,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(), setup_cache: HashMap::new(),
+            weather_options,
             running_game: None, race_ini_restore: None,
         }
     }
@@ -261,6 +301,9 @@ impl GcLauncherApp {
             self.cars_cache.clear();
             self.tracks_cache.clear();
         }
+        self.weather_options = self.installation.as_ref()
+            .map(|installation| scan_weather_options(&installation.root))
+            .unwrap_or_else(default_weather_options);
         self.status = if self.installation.is_some() { "Instalação do Assetto Corsa detectada".into() } else { "Assetto Corsa não detectado nesta pasta".into() };
         self.status_message = self.status.clone();
     }
@@ -1133,6 +1176,7 @@ impl GcLauncherApp {
             opponent_setup_options.insert(car_id, setups);
         }
         let track_options = self.tracks_cache.clone();
+        let weather_options = self.weather_options.clone();
         let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
         let selected_track_entry = track_options.iter().find(|entry| entry.id == self.selected_track);
         let car_name = selected_car_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_car.clone());
@@ -1235,9 +1279,14 @@ impl GcLauncherApp {
                     });
                     columns[1].vertical(|ui| {
                         ui.label(RichText::new("WEATHER").size(9.0).strong().color(MUTED));
-                        egui::ComboBox::from_id_source("qd_weather").selected_text(&self.drive_weather).width(ui.available_width()).show_ui(ui, |ui| {
-                            for value in ["Clear", "Few clouds", "Mid clear", "Heavy clouds", "Light rain", "Thunderstorm"] { ui.selectable_value(&mut self.drive_weather, value.to_owned(), value); }
-                        });
+                        egui::ComboBox::from_id_source("qd_weather")
+                            .selected_text(weather_label(&self.drive_weather))
+                            .width(ui.available_width())
+                            .show_ui(ui, |ui| {
+                                for value in &weather_options {
+                                    ui.selectable_value(&mut self.drive_weather, value.clone(), weather_label(value));
+                                }
+                            });
                         ui.add_space(12.0);
                         ui.label(RichText::new("WIND SPEED").size(9.0).strong().color(MUTED));
                         ui.add(egui::Slider::new(&mut self.drive_wind_speed, 0.0..=30.0).show_value(true).suffix(" km/h"));
