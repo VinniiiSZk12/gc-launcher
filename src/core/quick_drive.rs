@@ -504,6 +504,9 @@ fn extended_version(content: &str) -> Result<Option<String>, String> {
                     if version.to_ascii_lowercase().starts_with("extended-") {
                         return Ok(None);
                     }
+                    if version.is_empty() {
+                        return Err("A versão em [HEADER] VERSION está vazia.".into());
+                    }
                     output.push(format!("{}extended-{}", &line[..line.find('=').unwrap() + 1], version));
                     continue;
                 }
@@ -529,6 +532,11 @@ fn prepare_extended_physics(
         let data_directory = car_directory.join("data");
         let car_ini = data_directory.join("car.ini");
         let backup = data_directory.join("car.ini.gc-backup");
+        let data_metadata = fs::symlink_metadata(&data_directory)
+            .map_err(|error| format!("Não foi possível verificar os dados de {}: {error}", safe_id))?;
+        if data_metadata.file_type().is_symlink() || !data_metadata.is_dir() {
+            return Err(format!("A pasta data de {} é inválida.", safe_id));
+        }
         let canonical_data = data_directory.canonicalize()
             .map_err(|error| format!("Não foi possível abrir os dados de {}: {error}", safe_id))?;
         let canonical_car = car_directory.canonicalize()
