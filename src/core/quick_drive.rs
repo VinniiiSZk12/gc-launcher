@@ -107,14 +107,14 @@ fn weather_id(value: &str) -> String {
     }
 }
 
-fn track_properties(value: &str) -> (u32, u32, u32, u32) {
+fn track_properties(value: &str) -> (u8, u32, u32, u32, u32) {
     match value {
-        "Dusty" => (86, 50, 1, 30),
-        "Old" => (89, 80, 3, 50),
-        "Slow" => (96, 80, 1, 300),
-        "Green" => (95, 90, 2, 132),
-        "Fast" => (98, 80, 2, 700),
-        _ => (100, 100, 0, 1),
+        "Dusty" => (0, 86, 50, 1, 30),
+        "Old" => (1, 89, 80, 3, 50),
+        "Slow" => (2, 96, 80, 1, 300),
+        "Green" => (3, 95, 90, 2, 132),
+        "Fast" => (4, 98, 80, 2, 700),
+        _ => (5, 100, 100, 0, 1),
     }
 }
 
@@ -258,9 +258,9 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     };
     writeln!(output, "\n[GROOVE]\nVIRTUAL_LAPS={}\nMAX_LAPS={}\nSTARTING_LAPS={}",
         virtual_laps, max_laps, starting_laps).unwrap();
-    let (grip_start, grip_transfer, randomness, lap_gain) = track_properties(&config.track_state);
-    writeln!(output, "\n[DYNAMIC_TRACK]\nSESSION_START={}\nSESSION_TRANSFER={}\nRANDOMNESS={}\nLAP_GAIN={}",
-        grip_start, grip_transfer, randomness, lap_gain).unwrap();
+    let (preset, grip_start, grip_transfer, randomness, lap_gain) = track_properties(&config.track_state);
+    writeln!(output, "\n[DYNAMIC_TRACK]\nPRESET={}\nSESSION_START={}\nSESSION_TRANSFER={}\nRANDOMNESS={}\nLAP_GAIN={}",
+        preset, grip_start, grip_transfer, randomness, lap_gain).unwrap();
     writeln!(output, "\n[LAP_INVALIDATOR]\nALLOWED_TYRES_OUT=-1").unwrap();
     writeln!(output, "\n[TEMPERATURE]\nAMBIENT={:.0}\nROAD={:.0}", ambient, road).unwrap();
     writeln!(output, "\n[WEATHER]\nNAME={}", weather_id(&config.weather)).unwrap();
@@ -479,12 +479,12 @@ mod tests {
 
     #[test]
     fn named_track_state_presets_match_assetto_corsa_values() {
-        assert_eq!(track_properties("Dusty"), (86, 50, 1, 30));
-        assert_eq!(track_properties("Old"), (89, 80, 3, 50));
-        assert_eq!(track_properties("Slow"), (96, 80, 1, 300));
-        assert_eq!(track_properties("Green"), (95, 90, 2, 132));
-        assert_eq!(track_properties("Fast"), (98, 80, 2, 700));
-        assert_eq!(track_properties("Optimum"), (100, 100, 0, 1));
+        assert_eq!(track_properties("Dusty"), (0, 86, 50, 1, 30));
+        assert_eq!(track_properties("Old"), (1, 89, 80, 3, 50));
+        assert_eq!(track_properties("Slow"), (2, 96, 80, 1, 300));
+        assert_eq!(track_properties("Green"), (3, 95, 90, 2, 132));
+        assert_eq!(track_properties("Fast"), (4, 98, 80, 2, 700));
+        assert_eq!(track_properties("Optimum"), (5, 100, 100, 0, 1));
     }
 
     #[test]
