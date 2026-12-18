@@ -1812,3 +1812,52 @@ fn labeled_slider(ui: &mut egui::Ui, label: &str, mut value: f32, range: std::op
     ui.horizontal(|ui| {ui.label(RichText::new(label).size(11.0).color(MUTED));ui.with_layout(Layout::right_to_left(Align::Center),|ui|{ui.label(RichText::new(format!("{value:.0}{suffix}")).size(11.0).color(TEXT));});});
     ui.add(egui::Slider::new(&mut value,range).show_value(false));
 }
+
+
+#[cfg(test)]
+mod quick_drive_tests {
+    use super::QuickDrivePreset;
+
+    #[test]
+    fn legacy_presets_receive_defaults_for_new_race_options() {
+        let legacy = r#"{
+            "name":"Legacy preset",
+            "selected_car":"ks_ferrari_sf15t",
+            "selected_skin":"default",
+            "selected_track":"ks_barcelona",
+            "selected_layout":"layout_gp",
+            "session":2,
+            "time":14.0,
+            "temperature":22.0,
+            "wind_speed":4.0,
+            "wind_direction":180.0,
+            "ballast":0.0,
+            "restrictor":0.0,
+            "opponents":19.0,
+            "position":1.0,
+            "aggression":50.0,
+            "density":80.0,
+            "weather":"Clear",
+            "track_state":"Optimum",
+            "start_from":"Pits",
+            "penalties":true,
+            "abs":false,
+            "traction_control":false,
+            "auto_clutch":false,
+            "fuel":true,
+            "tyre_wear":true,
+            "damage":true,
+            "tyre_blankets":false,
+            "specific_controls":false,
+            "custom_data":true,
+            "extended_physics":false
+        }"#;
+
+        let preset: QuickDrivePreset = serde_json::from_str(legacy)
+            .expect("older saved presets must remain readable");
+
+        assert_eq!(preset.laps, 5);
+        assert_eq!(preset.session_duration, 20.0);
+        assert_eq!(preset.ai_level, 90.0);
+    }
+}
