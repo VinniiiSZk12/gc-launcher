@@ -348,8 +348,9 @@ impl GcLauncherApp {
             matches_query && matches_filter
         }).collect();
         visible.sort_by(|a, b| match if cars { self.cars_sort } else { self.tracks_sort } {
-            1 => a.id.cmp(&b.id),
-            2 => a.category.cmp(&b.category).then_with(|| a.name.cmp(&b.name)),
+            1 => a.id.as_str().cmp(b.id.as_str()),
+            2 => a.category.as_str().cmp(b.category.as_str())
+                .then_with(|| a.name.as_str().cmp(b.name.as_str())),
             _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
         });
         ui.horizontal(|ui| {
