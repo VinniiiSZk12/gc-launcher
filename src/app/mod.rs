@@ -1739,7 +1739,7 @@ impl GcLauncherApp {
                         });
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Traction control");
+                    ui.label("TC");
                     egui::ComboBox::from_id_source("qd_tc_mode")
                         .selected_text(match self.drive_tc_mode { 0 => "Off", 1 => "Factory", _ => "On" })
                         .width(92.0)
