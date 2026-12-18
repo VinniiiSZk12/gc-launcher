@@ -1462,6 +1462,7 @@ impl GcLauncherApp {
                                             driver_name: format!("AI Driver {}", index + 1),
                                             nationality: String::new(),
                                             skin_id: String::new(),
+                                            setup_id: String::new(),
                                             random_skin: true,
                                             ai_level,
                                             aggression,
