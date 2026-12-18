@@ -79,6 +79,13 @@ fn track_grip(value: &str) -> u32 {
     }
 }
 
+fn road_temperature(seconds: f32, ambient: f32) -> f32 {
+    let time = (seconds / 3600.0 - 7.0) * 0.04167;
+    ambient * (1.0 + 5.33332 * (1.0 - time)
+        * (((-6.0 * time).exp() * (6.0 * time).sin()) + 0.25)
+        * (0.9 * time).sin())
+}
+
 fn start_id(value: &str, session: usize) -> &'static str {
     if session == 3 { "HOTLAP_START" }
     else if value == "Starting grid" { "START" }
@@ -113,7 +120,7 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     let seconds = time * 3600.0;
     let sun_angle = 16.0 * (seconds - 46800.0) / 3600.0;
     let ambient = if config.ambient_temperature.is_finite() { config.ambient_temperature.clamp(0.0, 40.0) } else { 22.0 };
-    let road = ambient + 8.0;
+    let road = road_temperature(seconds, ambient).clamp(ambient, 60.0);
     let opponents = if matches!(config.session, 2 | 4 | 8) { &config.opponents[..] } else { &[] };
     let mut output = String::new();
 
@@ -175,7 +182,13 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
         writeln!(output, "\n[GHOST_CAR]\nRECORDING=0\nPLAYING=0\nSECONDS_ADVANTAGE=0\nLOAD=0\nFILE=\nENABLED=0").unwrap();
     }
     writeln!(output, "\n[LIGHTING]\nSUN_ANGLE={:.2}\nTIME_MULT=1\nCLOUD_SPEED=0.2", sun_angle).unwrap();
-    writeln!(output, "\n[GROOVE]\nVIRTUAL_LAPS=10\nMAX_LAPS=30\nSTARTING_LAPS=0").unwrap();
+    let (virtual_laps, max_laps, starting_laps) = if matches!(config.session, 0 | 1 | 2 | 4 | 8) {
+        (10, 30, 0)
+    } else {
+        (10, 1, 1)
+    };
+    writeln!(output, "\n[GROOVE]\nVIRTUAL_LAPS={}\nMAX_LAPS={}\nSTARTING_LAPS={}",
+        virtual_laps, max_laps, starting_laps).unwrap();
     writeln!(output, "\n[DYNAMIC_TRACK]\nSESSION_START={}\nSESSION_TRANSFER=50\nRANDOMNESS=0\nLAP_GAIN=1", track_grip(&config.track_state)).unwrap();
     writeln!(output, "\n[LAP_INVALIDATOR]\nALLOWED_TYRES_OUT=-1").unwrap();
     writeln!(output, "\n[TEMPERATURE]\nAMBIENT={:.0}\nROAD={:.0}", ambient, road).unwrap();
