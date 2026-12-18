@@ -335,7 +335,7 @@ impl GcLauncherApp {
             weather_fx: saved_bool("gc.weather_fx", true), rain_fx: saved_bool("gc.rain_fx", false),
             fullscreen: false, vsync: true,
             ui_scale: 1.0, status_message: "GC Launcher · interface em desenvolvimento".into(),
-            drive_time: saved_f32("gc.drive_time", 14.0), drive_temperature: saved_f32("gc.drive_temperature", 22.0),
+            drive_time: saved_f32("gc.drive_time", 14.0).clamp(0.0, 23.99), drive_temperature: saved_f32("gc.drive_temperature", 22.0),
             drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0), drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
             drive_ballast: saved_f32("gc.drive_ballast", 0.0), drive_restrictor: saved_f32("gc.drive_restrictor", 0.0),
             drive_opponents, drive_position: saved_f32("gc.drive_position", 1.0),
@@ -1030,7 +1030,7 @@ impl GcLauncherApp {
         self.drive_ghost_car = preset.ghost_car;
         self.drive_do_not_record_ghost = preset.do_not_record_ghost;
         self.drive_ghost_advantage = preset.ghost_advantage.clamp(0.0, 5.0);
-        self.drive_time = preset.time.clamp(0.0, 24.0);
+        self.drive_time = preset.time.clamp(0.0, 23.99);
         self.drive_temperature = preset.temperature.clamp(0.0, 40.0);
         self.drive_wind_speed = preset.wind_speed.clamp(0.0, 30.0);
         self.drive_wind_direction = preset.wind_direction.rem_euclid(360.0);
@@ -1395,14 +1395,14 @@ impl GcLauncherApp {
                     columns[0].vertical(|ui| {
                         ui.label(RichText::new("TIME").size(9.0).strong().color(MUTED));
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(format!("{:02.0}:00", self.drive_time)).size(17.0).strong().color(TEXT));
+                            ui.label(RichText::new(format!("{:02.0}:00", self.drive_time.floor())).size(17.0).strong().color(TEXT));
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 if ui.small_button("↻").on_hover_text("Restaurar horário padrão").clicked() {
                                     self.drive_time = 14.0;
                                 }
                             });
                         });
-                        ui.add(egui::Slider::new(&mut self.drive_time, 0.0..=24.0).show_value(false));
+                        ui.add(egui::Slider::new(&mut self.drive_time, 0.0..=23.99).show_value(false));
                         ui.add_space(7.0);
                         ui.label(RichText::new("TRACK STATE").size(9.0).strong().color(MUTED));
                         egui::ComboBox::from_id_source("qd_track_state").selected_text(&self.drive_track_state).width(ui.available_width()).show_ui(ui, |ui| {
