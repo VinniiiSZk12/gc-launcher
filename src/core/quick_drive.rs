@@ -563,6 +563,10 @@ fn prepare_extended_physics(
             let _ = fs::remove_file(&temporary);
             return Err(format!("Não foi possível preparar extended physics para {}: {error}", safe_id));
         }
+        if let Err(error) = fs::remove_file(&car_ini) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("Não foi possível preparar data/car.ini de {} para atualização: {error}", safe_id));
+        }
         if let Err(error) = fs::rename(&temporary, &car_ini) {
             let _ = fs::remove_file(&temporary);
             return Err(format!("Não foi possível ativar extended physics para {}: {error}", safe_id));
