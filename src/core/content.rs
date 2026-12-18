@@ -12,6 +12,7 @@ pub struct ContentEntry {
     pub path: PathBuf,
     pub enabled: bool,
     pub variants: Vec<String>,
+    pub preview_path: Option<PathBuf>,
 }
 
 impl ContentEntry {
@@ -49,6 +50,8 @@ impl ContentEntry {
                 .collect(),
         };
 
+        let preview_path = preview_candidates(path, kind).into_iter().find(|candidate| candidate.is_file());
+
         Some(Self {
             id,
             name,
@@ -58,6 +61,7 @@ impl ContentEntry {
             path: path.to_path_buf(),
             enabled,
             variants,
+            preview_path,
         })
     }
 }
@@ -87,6 +91,30 @@ fn scan(root: &Path, kind: ContentKind) -> Vec<ContentEntry> {
         .collect::<Vec<_>>();
     entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     entries
+}
+
+
+fn preview_candidates(path: &Path, kind: ContentKind) -> Vec<PathBuf> {
+    let mut candidates = match kind {
+        ContentKind::Car => vec![
+            path.join("ui").join("preview.png"),
+            path.join("ui").join("preview.jpg"),
+            path.join("preview.png"),
+            path.join("preview.jpg"),
+            path.join("ui").join("badge.png"),
+            path.join("logo.png"),
+        ],
+        ContentKind::Track => vec![
+            path.join("ui").join("preview.png"),
+            path.join("ui").join("preview.jpg"),
+            path.join("preview.png"),
+            path.join("preview.jpg"),
+            path.join("ui").join("outline.png"),
+            path.join("outline.png"),
+        ],
+    };
+    candidates.dedup();
+    candidates
 }
 
 fn string_field(value: &Value, keys: &[&str]) -> Option<String> {

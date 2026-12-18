@@ -1,4 +1,6 @@
 use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use crate::core::ac_root::{self, AcInstallation};
 
 const BG: Color32 = Color32::from_rgb(24, 26, 30);
@@ -29,6 +31,7 @@ pub struct GcLauncherApp {
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
+    preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
 }
 
 impl GcLauncherApp {
@@ -66,6 +69,7 @@ impl GcLauncherApp {
             drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
             drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
             drive_tyre_blankets: saved_bool("gc.drive_tyre_blankets", false),
+            preview_textures: HashMap::new(), preview_failures: HashSet::new(),
         }
     }
 
@@ -552,12 +556,45 @@ impl GcLauncherApp {
         ui.label(RichText::new("A indexação básica está ativa. Imagens de prévia, especificações técnicas completas, setups e gerenciamento de skins ainda estão pendentes.").color(MUTED).size(10.0));
     }
 
+    fn draw_content_preview(&mut self, ui: &mut egui::Ui, path: Option<&PathBuf>, label: &str, size: Vec2) {
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(37, 40, 45));
+        ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER));
+        if let Some(path) = path {
+            if !self.preview_textures.contains_key(path) && !self.preview_failures.contains(path) {
+                let decoded = image::ImageReader::open(path).ok().and_then(|reader| reader.decode().ok());
+                if let Some(image) = decoded {
+                    let image = image.to_rgba8();
+                    let dimensions = [image.width() as usize, image.height() as usize];
+                    let color_image = egui::ColorImage::from_rgba_unmultiplied(dimensions, image.as_raw());
+                    let texture = ui.ctx().load_texture(path.to_string_lossy(), color_image, egui::TextureOptions::LINEAR);
+                    self.preview_textures.insert(path.clone(), texture);
+                } else {
+                    self.preview_failures.insert(path.clone());
+                }
+            }
+            if let Some(texture) = self.preview_textures.get(path) {
+                let image_size = texture.size_vec2();
+                let scale = (rect.width() / image_size.x).min(rect.height() / image_size.y);
+                let fitted = image_size * scale;
+                let image_rect = egui::Rect::from_center_size(rect.center(), fitted);
+                ui.painter().image(texture.id(), image_rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+            } else {
+                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, FontId::proportional(10.0), MUTED);
+            }
+        } else {
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, label, FontId::proportional(10.0), MUTED);
+        }
+    }
+
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
         let track_options = self.tracks_cache.clone();
         let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
         let selected_track_entry = track_options.iter().find(|entry| entry.id == self.selected_track);
         let car_name = selected_car_entry.map(|entry| entry.name.as_str()).unwrap_or(self.selected_car.as_str());
+        let car_preview = selected_car_entry.and_then(|entry| entry.preview_path.clone());
+        let track_preview = selected_track_entry.and_then(|entry| entry.preview_path.clone());
         let track_name = selected_track_entry.map(|entry| entry.name.as_str()).unwrap_or(self.selected_track.as_str());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         let track_layouts = selected_track_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
@@ -567,10 +604,8 @@ impl GcLauncherApp {
         ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(Vec2::new(160.0, 166.0), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(160.0);
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(160.0, 120.0), egui::Sense::click());
-                ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(42, 46, 52));
-                ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER));
-                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "CAR PREVIEW", FontId::proportional(10.0), MUTED);
+                self.draw_content_preview(ui, car_preview.as_ref(), "CAR PREVIEW", Vec2::new(160.0, 120.0));
+                let rect = ui.min_rect();
                 ui.painter().rect_filled(egui::Rect::from_min_max(rect.left_bottom() - Vec2::new(0.0, 23.0), rect.right_bottom()), 0.0, Color32::from_black_alpha(185));
                 ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, car_name, FontId::proportional(10.0), TEXT);
                 ui.add_space(5.0);
@@ -596,10 +631,8 @@ impl GcLauncherApp {
             ui.add_space(12.0);
             ui.allocate_ui_with_layout(Vec2::new(160.0, 166.0), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(160.0);
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(160.0, 120.0), egui::Sense::click());
-                ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(42, 46, 52));
-                ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER));
-                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "TRACK PREVIEW", FontId::proportional(10.0), MUTED);
+                self.draw_content_preview(ui, track_preview.as_ref(), "TRACK PREVIEW", Vec2::new(160.0, 120.0));
+                let rect = ui.min_rect();
                 ui.painter().rect_filled(egui::Rect::from_min_max(rect.left_bottom() - Vec2::new(0.0, 23.0), rect.right_bottom()), 0.0, Color32::from_black_alpha(185));
                 ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, track_name, FontId::proportional(10.0), TEXT);
                 ui.add_space(5.0);
