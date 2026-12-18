@@ -19,7 +19,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
-    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize,
+    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_track: String, selected_layout: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
@@ -36,7 +36,7 @@ impl GcLauncherApp {
         };
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, search: String::new(),
+            drive_tab: DriveTab::Car, content_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, favorite_items: Vec::new(), search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
@@ -312,8 +312,16 @@ impl GcLauncherApp {
         ] };
         let query = self.search.trim().to_lowercase();
         let mut visible: Vec<_> = examples.iter().filter(|(name, meta, id)| {
-            query.is_empty() || name.to_lowercase().contains(&query)
-                || meta.to_lowercase().contains(&query) || id.to_lowercase().contains(&query)
+            let matches_query = query.is_empty() || name.to_lowercase().contains(&query)
+                || meta.to_lowercase().contains(&query) || id.to_lowercase().contains(&query);
+            let matches_filter = match self.content_tab {
+                0 | 1 => true,
+                2 => false,
+                3 => self.favorite_items.iter().any(|favorite| favorite == id),
+                4 => false,
+                _ => true,
+            };
+            matches_query && matches_filter
         }).collect();
         visible.sort_by(|a, b| match self.library_sort {
             1 => a.2.cmp(b.2),
@@ -338,7 +346,17 @@ impl GcLauncherApp {
                     ui.label(RichText::new(*name).strong().color(TEXT).size(12.0));
                     ui.label(RichText::new(*meta).color(MUTED).size(10.0));
                     ui.add_space(5.0);
-                    ui.horizontal(|ui| { if ui.small_button("Detalhes").clicked() { if cars { self.selected_car = (*id).to_owned(); } else { self.selected_track = (*id).to_owned(); } self.status_message = format!("Item selecionado: {id}"); } if ui.small_button("☆").clicked() { self.status_message = format!("Favorito: {id}"); } });
+                    ui.horizontal(|ui| {
+                        if ui.small_button("Detalhes").clicked() {
+                            if cars { self.selected_car = (*id).to_owned(); } else { self.selected_track = (*id).to_owned(); }
+                            self.status_message = format!("Item selecionado: {id}");
+                        }
+                        let is_favorite = self.favorite_items.iter().any(|favorite| favorite == id);
+                        if ui.small_button(if is_favorite { "★" } else { "☆" }).clicked() {
+                            if is_favorite { self.favorite_items.retain(|favorite| favorite != id); }
+                            else { self.favorite_items.push((*id).to_owned()); }
+                        }
+                    });
                 });
                 if i % 3 == 2 { ui.end_row(); }
             }
