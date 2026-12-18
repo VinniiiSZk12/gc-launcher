@@ -248,9 +248,30 @@ impl GcLauncherApp {
         });
         ui.add_space(7.0);
         ui.columns(3, |cols| {
-            Self::placeholder_card(&mut cols[0], "Gerenciador de conteúdo", "Mods, atualizações e conflitos", "▧");
-            Self::placeholder_card(&mut cols[1], "Clima e showrooms", "WeatherFX, RainFX e ambientes", "☼");
-            Self::placeholder_card(&mut cols[2], "Aplicativos", "Python Apps, Lua Apps e ferramentas", "⌘");
+            Self::card(&mut cols[0], |ui| {
+                ui.set_min_height(112.0);
+                ui.label(RichText::new("▧").size(23.0).color(ACCENT));
+                ui.label(RichText::new("Gerenciador de conteúdo").strong().size(12.0));
+                ui.label(RichText::new("Mods, atualizações e conflitos").size(9.0).color(MUTED));
+                ui.add_space(5.0);
+                if ui.add_sized([ui.available_width(), 25.0], egui::Button::new("Abrir gerenciador")).clicked() { self.page = Page::Content; }
+            });
+            Self::card(&mut cols[1], |ui| {
+                ui.set_min_height(112.0);
+                ui.label(RichText::new("☼").size(23.0).color(ACCENT));
+                ui.label(RichText::new("Clima e showrooms").strong().size(12.0));
+                ui.label(RichText::new("WeatherFX, RainFX e ambientes").size(9.0).color(MUTED));
+                ui.add_space(5.0);
+                if ui.add_sized([ui.available_width(), 25.0], egui::Button::new("Abrir clima")).clicked() { self.page = Page::Weather; }
+            });
+            Self::card(&mut cols[2], |ui| {
+                ui.set_min_height(112.0);
+                ui.label(RichText::new("⌘").size(23.0).color(ACCENT));
+                ui.label(RichText::new("Aplicativos").strong().size(12.0));
+                ui.label(RichText::new("Python Apps, Lua Apps e ferramentas").size(9.0).color(MUTED));
+                ui.add_space(5.0);
+                if ui.add_sized([ui.available_width(), 25.0], egui::Button::new("Abrir aplicativos")).clicked() { self.page = Page::Apps; }
+            });
         });
     }
 
