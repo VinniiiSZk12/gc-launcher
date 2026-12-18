@@ -17,6 +17,8 @@ pub struct SessionConfig {
     pub session: usize,
     pub car_id: String,
     pub skin_id: String,
+    pub player_driver_name: String,
+    pub player_nationality: String,
     pub track_id: String,
     pub track_layout: String,
     pub laps: u32,
@@ -132,8 +134,12 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
         config.laps.clamp(1, 100), u8::from(config.session == 5)).unwrap();
 
     writeln!(output, "\n[REMOTE]\nACTIVE=0\nSERVER_IP=\nSERVER_PORT=\nNAME=\nTEAM=\nGUID=\nREQUESTED_CAR=\nPASSWORD=").unwrap();
-    writeln!(output, "\n[CAR_0]\nMODEL=-\nMODEL_CONFIG=\nSKIN={}\nSETUP=\nBALLAST={}\nRESTRICTOR={}\nDRIVER_NAME=GC Driver\nNATIONALITY=\nNATION_CODE=", skin,
-        number(config.player_ballast, 0.0, 200.0), number(config.player_restrictor, 0.0, 100.0)).unwrap();
+    let player_name = text_value(&config.player_driver_name, 48);
+    let player_nationality = text_value(&config.player_nationality, 32);
+    let player_nation_code = player_nationality.chars().take(3).collect::<String>().to_ascii_uppercase();
+    writeln!(output, "\n[CAR_0]\nMODEL=-\nMODEL_CONFIG=\nSKIN={}\nSETUP=\nBALLAST={}\nRESTRICTOR={}\nDRIVER_NAME={}\nNATIONALITY={}\nNATION_CODE={}",
+        skin, number(config.player_ballast, 0.0, 200.0), number(config.player_restrictor, 0.0, 100.0),
+        player_name, player_nationality, player_nation_code).unwrap();
 
     for (index, opponent) in opponents.iter().enumerate() {
         let model = id_value(&opponent.car_id, &car);
@@ -313,6 +319,7 @@ mod tests {
     fn base_config() -> SessionConfig {
         SessionConfig {
             session: 2, car_id: "ks_ferrari_sf15t".into(), skin_id: "default".into(),
+            player_driver_name: "Test Driver".into(), player_nationality: "BRA".into(),
             track_id: "ks_barcelona".into(), track_layout: "layout_gp".into(),
             laps: 5, duration_minutes: 20.0, weekend_practice_minutes: 10.0,
             weekend_qualifying_minutes: 15.0, ai_level: 90.0, penalties: true,
@@ -334,6 +341,8 @@ mod tests {
     fn race_ini_contains_player_grid_and_race_rules() {
         let ini = render_race_ini(&base_config()).unwrap();
         assert!(ini.contains("CARS=2"));
+        assert!(ini.contains("DRIVER_NAME=Test Driver"));
+        assert!(ini.contains("NATIONALITY=BRA"));
         assert!(ini.contains("RACE_LAPS=5"));
         assert!(ini.contains("JUMP_START_PENALTY=2"));
         assert!(ini.contains("[CAR_1]"));

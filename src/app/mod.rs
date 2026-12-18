@@ -28,6 +28,7 @@ fn default_aggression_min() -> f32 { 0.0 }
 fn default_jump_start_penalty() -> String { "Disabled".into() }
 fn default_ghost_advantage() -> f32 { 0.5 }
 fn default_random_skin() -> bool { true }
+fn default_driver_name() -> String { "GC Driver".into() }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct QuickDriveOpponent {
@@ -58,6 +59,10 @@ struct QuickDrivePreset {
     selected_skin: String,
     selected_track: String,
     selected_layout: String,
+    #[serde(default = "default_driver_name")]
+    driver_name: String,
+    #[serde(default)]
+    driver_nationality: String,
     session: usize,
     #[serde(default = "default_race_laps")]
     laps: u32,
@@ -120,6 +125,7 @@ pub struct GcLauncherApp {
     installation: Option<AcInstallation>, cars_cache: Vec<crate::core::content::ContentEntry>, tracks_cache: Vec<crate::core::content::ContentEntry>, status: String, page: Page,
     settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_skin: String, selected_track: String, selected_layout: String, selected_showroom: String,
+    drive_driver_name: String, drive_driver_nationality: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
@@ -179,6 +185,8 @@ impl GcLauncherApp {
             selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
             selected_track: saved_value("gc.selected_track").unwrap_or_else(|| "ks_barcelona".into()),
             selected_layout: saved_value("gc.selected_layout").unwrap_or_else(|| "Grand Prix".into()), selected_showroom: saved_value("gc.selected_showroom").unwrap_or_else(|| "Default showroom".into()), session: saved_session, dark_mode: true,
+            drive_driver_name: saved_value("gc.drive_driver_name").unwrap_or_else(default_driver_name),
+            drive_driver_nationality: saved_value("gc.drive_driver_nationality").unwrap_or_default(),
             show_sidebar: true, show_advanced: saved_bool("gc.show_advanced", false),
             enable_abs: saved_bool("gc.enable_abs", false), enable_tc: saved_bool("gc.enable_tc", false),
             auto_clutch: saved_bool("gc.auto_clutch", false), fuel: saved_bool("gc.fuel", true),
@@ -794,7 +802,9 @@ impl GcLauncherApp {
             selected_skin: self.selected_skin.clone(),
             selected_track: self.selected_track.clone(),
             selected_layout: self.selected_layout.clone(),
-            session: self.session, laps: self.drive_laps, session_duration: self.drive_session_duration,
+            session: self.session, driver_name: self.drive_driver_name.clone(),
+            driver_nationality: self.drive_driver_nationality.clone(),
+            laps: self.drive_laps, session_duration: self.drive_session_duration,
             weekend_practice_duration: self.drive_weekend_practice_duration,
             weekend_qualifying_duration: self.drive_weekend_qualifying_duration,
             ai_level: self.drive_ai_level, ai_level_min: self.drive_ai_level_min,
@@ -943,6 +953,8 @@ impl GcLauncherApp {
             session: self.session,
             car_id: car.id.clone(),
             skin_id: skin,
+            player_driver_name: self.drive_driver_name.clone(),
+            player_nationality: self.drive_driver_nationality.clone(),
             track_id: track.id.clone(),
             track_layout: layout,
             laps: self.drive_laps,
@@ -1146,6 +1158,11 @@ impl GcLauncherApp {
             ui.allocate_ui_with_layout(Vec2::new(180.0, ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(180.0);
                 ui.label(RichText::new("CAR SETTINGS").size(9.0).strong().color(MUTED));
+                ui.label(RichText::new("DRIVER NAME").size(8.0).color(MUTED));
+                ui.add(egui::TextEdit::singleline(&mut self.drive_driver_name).desired_width(164.0));
+                ui.label(RichText::new("NATIONALITY").size(8.0).color(MUTED));
+                ui.add(egui::TextEdit::singleline(&mut self.drive_driver_nationality).desired_width(164.0));
+                ui.add_space(5.0);
                 ui.checkbox(&mut self.drive_specific_controls, "Use specific controls");
                 ui.checkbox(&mut self.drive_use_custom_data, "Use unpacked data if available");
                 ui.checkbox(&mut self.drive_extended_physics, "Use extended physics");
@@ -2057,6 +2074,8 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.selected_skin", self.selected_skin.clone());
         storage.set_string("gc.selected_track", self.selected_track.clone());
         storage.set_string("gc.selected_layout", self.selected_layout.clone());
+        storage.set_string("gc.drive_driver_name", self.drive_driver_name.clone());
+        storage.set_string("gc.drive_driver_nationality", self.drive_driver_nationality.clone());
         storage.set_string("gc.selected_showroom", self.selected_showroom.clone());
         storage.set_string("gc.session", self.session.to_string());
         storage.set_string("gc.drive_time", self.drive_time.to_string());
@@ -2297,6 +2316,8 @@ mod quick_drive_tests {
 
         assert_eq!(preset.laps, 5);
         assert_eq!(preset.session_duration, 20.0);
+        assert_eq!(preset.driver_name, "GC Driver");
+        assert_eq!(preset.driver_nationality, "");
         assert_eq!(preset.weekend_practice_duration, 10.0);
         assert_eq!(preset.weekend_qualifying_duration, 15.0);
         assert_eq!(preset.ai_level, 90.0);
