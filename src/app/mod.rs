@@ -220,7 +220,7 @@ impl GcLauncherApp {
                     ui.label(RichText::new(*name).strong().color(TEXT).size(12.0));
                     ui.label(RichText::new(*meta).color(MUTED).size(10.0));
                     ui.add_space(5.0);
-                    ui.horizontal(|ui| { if ui.small_button("Detalhes").clicked() { self.status_message = format!("Item selecionado: {id}"); } if ui.small_button("☆").clicked() { self.status_message = format!("Favorito: {id}"); } });
+                    ui.horizontal(|ui| { if ui.small_button("Detalhes").clicked() { if cars { self.selected_car = (*id).to_owned(); } else { self.selected_track = (*id).to_owned(); } self.status_message = format!("Item selecionado: {id}"); } if ui.small_button("☆").clicked() { self.status_message = format!("Favorito: {id}"); } });
                 });
                 if i % 3 == 2 { ui.end_row(); }
             }
@@ -337,46 +337,106 @@ impl GcLauncherApp {
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
-        self.header(ui, "Configurações", "Preferências do launcher, do jogo e das extensões");
+        self.header(ui, "Configurações", "Preferências do launcher, do Assetto Corsa e dos módulos instalados");
+        let categories = [
+            (SettingsPage::General,"Geral","Interface, idioma e comportamento","◉"),
+            (SettingsPage::Assetto,"Assetto Corsa","Instalação, caminhos e documentos","AC"),
+            (SettingsPage::Controls,"Controles","Teclado, gamepad e volante","⌘"),
+            (SettingsPage::Video,"Vídeo","Exibição, qualidade e pós-processamento","▧"),
+            (SettingsPage::Audio,"Áudio","Dispositivos, volumes e efeitos","♫"),
+            (SettingsPage::Csp,"Custom Shaders Patch","Versão, módulos e configurações","CSP"),
+            (SettingsPage::Content,"Conteúdo","Pastas, cache e organização","▦"),
+            (SettingsPage::Developer,"Desenvolvedor","Diagnóstico, logs e informações","⌁"),
+        ];
         ui.columns(2, |cols| {
-            cols[0].set_max_width(218.0);
+            cols[0].set_max_width(226.0);
             Self::card(&mut cols[0], |ui| {
-                ui.label(RichText::new("PREFERÊNCIAS").size(9.0).strong().color(MUTED));
-                ui.add_space(7.0);
-                for (p, label, hint) in [
-                    (SettingsPage::General,"Geral","Interface e comportamento"),
-                    (SettingsPage::Assetto,"Assetto Corsa","Instalação e caminhos"),
-                    (SettingsPage::Controls,"Controles","Dispositivos e entrada"),
-                    (SettingsPage::Video,"Vídeo","Resolução e exibição"),
-                    (SettingsPage::Audio,"Áudio","Volume e dispositivos"),
-                    (SettingsPage::Csp,"Custom Shaders Patch","Extensão e módulos"),
-                    (SettingsPage::Content,"Conteúdo","Bibliotecas e cache"),
-                    (SettingsPage::Developer,"Desenvolvedor","Diagnóstico e logs"),
-                ] {
-                    let selected = self.settings_page == p;
-                    let fill = if selected { Color32::from_rgb(43, 83, 116) } else { Color32::TRANSPARENT };
-                    egui::Frame::none().fill(fill).rounding(5.0).inner_margin(egui::Margin::symmetric(8.0, 7.0)).show(ui, |ui| {
+                ui.label(RichText::new("CATEGORIAS").size(9.0).strong().color(MUTED));
+                ui.add_space(8.0);
+                for (page,label,hint,icon) in categories {
+                    let selected=self.settings_page==page;
+                    let fill=if selected{Color32::from_rgb(43,83,116)}else{Color32::TRANSPARENT};
+                    egui::Frame::none().fill(fill).rounding(5.0).inner_margin(egui::Margin::symmetric(8.0,8.0)).show(ui,|ui|{
                         ui.set_width(ui.available_width());
-                        if ui.selectable_label(selected, RichText::new(label).strong().size(12.0)).clicked() { self.settings_page = p; }
-                        ui.label(RichText::new(hint).size(9.0).color(MUTED));
+                        ui.horizontal(|ui|{
+                            ui.label(RichText::new(icon).size(13.0).strong().color(if selected{ACCENT}else{MUTED}));
+                            ui.vertical(|ui|{
+                                if ui.selectable_label(selected,RichText::new(label).strong().size(12.0)).clicked(){self.settings_page=page;}
+                                ui.label(RichText::new(hint).size(9.0).color(MUTED));
+                            });
+                        });
                     });
+                    ui.add_space(3.0);
                 }
             });
             Self::card(&mut cols[1], |ui| {
-                let title = match self.settings_page { SettingsPage::General=>"Geral",SettingsPage::Assetto=>"Assetto Corsa",SettingsPage::Controls=>"Controles",SettingsPage::Video=>"Vídeo",SettingsPage::Audio=>"Áudio",SettingsPage::Csp=>"Custom Shaders Patch",SettingsPage::Content=>"Conteúdo",SettingsPage::Developer=>"Desenvolvedor" };
-                ui.heading(RichText::new(title).size(16.0)); ui.separator();
+                let title=match self.settings_page{SettingsPage::General=>"Geral",SettingsPage::Assetto=>"Assetto Corsa",SettingsPage::Controls=>"Controles",SettingsPage::Video=>"Vídeo",SettingsPage::Audio=>"Áudio",SettingsPage::Csp=>"Custom Shaders Patch",SettingsPage::Content=>"Conteúdo",SettingsPage::Developer=>"Desenvolvedor"};
+                ui.horizontal(|ui|{ui.heading(RichText::new(title).size(17.0));ui.with_layout(Layout::right_to_left(Align::Center),|ui|{ui.label(RichText::new("PERFIL PADRÃO").size(9.0).color(MUTED));});});
+                ui.separator();
                 match self.settings_page {
-                    SettingsPage::General => { ui.checkbox(&mut self.dark_mode, "Tema escuro"); ui.checkbox(&mut self.show_sidebar, "Mostrar navegação lateral"); ui.checkbox(&mut self.show_advanced, "Exibir opções avançadas"); ui.add(egui::Slider::new(&mut self.ui_scale, 0.8..=1.4).text("Escala da interface")); }
-                    SettingsPage::Assetto => { info_row(ui,"Instalação detectada",if self.installation.is_some(){"Sim"}else{"Não"}); if ui.button("Atualizar detecção").clicked(){self.refresh_detection();} ui.label("Caminho e arquivos de configuração serão gerenciados nesta seção."); }
-                    SettingsPage::Controls => { ui.label("Dispositivo de entrada"); let mut input="Teclado"; egui::ComboBox::from_id_source("input_device").selected_text(input).show_ui(ui,|ui|{ui.selectable_value(&mut input,"Teclado","Teclado");ui.selectable_value(&mut input,"Controle","Controle");ui.selectable_value(&mut input,"Volante","Volante");}); ui.label("Mapeamento de controles e perfis"); }
-                    SettingsPage::Video => { ui.checkbox(&mut self.fullscreen,"Tela cheia"); ui.checkbox(&mut self.vsync,"Sincronização vertical"); let mut resolution="1600 × 900"; egui::ComboBox::from_label("Resolução").selected_text(resolution).show_ui(ui,|ui|{for v in ["1280 × 720","1600 × 900","1920 × 1080","2560 × 1440"]{ui.selectable_value(&mut resolution,v,v);}}); }
-                    SettingsPage::Audio => { labeled_slider(ui,"Volume geral",80.0,0.0..=100.0,"%"); labeled_slider(ui,"Volume do motor",85.0,0.0..=100.0,"%"); labeled_slider(ui,"Volume ambiente",70.0,0.0..=100.0,"%"); }
-                    SettingsPage::Csp => { ui.checkbox(&mut self.weather_fx,"Ativar WeatherFX"); ui.checkbox(&mut self.rain_fx,"Ativar RainFX"); ui.label("Versão instalada e configurações dinâmicas do CSP serão lidas da pasta extension/config."); if ui.button("Abrir configurações do CSP").clicked(){self.status_message="Editor de configurações CSP será integrado nesta seção.".into();} }
-                    SettingsPage::Content => { ui.checkbox(&mut self.show_advanced,"Mostrar conteúdo desativado"); ui.checkbox(&mut self.dark_mode,"Exibir prévias de conteúdo"); ui.label("Pastas, cache, skins e regras de organização da biblioteca."); }
-                    SettingsPage::Developer => { ui.checkbox(&mut self.show_advanced,"Modo avançado"); ui.label("Logs locais, diagnóstico e informações de versão."); if ui.button("Atualizar detecção").clicked(){self.refresh_detection();} }
+                    SettingsPage::General=>{
+                        ui.label(RichText::new("APARÊNCIA").size(9.0).strong().color(ACCENT));
+                        ui.checkbox(&mut self.dark_mode,"Tema escuro");
+                        ui.checkbox(&mut self.show_sidebar,"Mostrar barra de navegação");
+                        ui.add(egui::Slider::new(&mut self.ui_scale,0.8..=1.4).text("Escala da interface"));
+                        ui.add_space(12.0);ui.label(RichText::new("COMPORTAMENTO").size(9.0).strong().color(ACCENT));
+                        ui.checkbox(&mut self.show_advanced,"Exibir opções avançadas");
+                        ui.label(RichText::new("As preferências ainda são temporárias e serão persistidas em arquivo próprio.").size(10.0).color(MUTED));
+                    }
+                    SettingsPage::Assetto=>{
+                        ui.label(RichText::new("INSTALAÇÃO DETECTADA").size(9.0).strong().color(ACCENT));
+                        info_row(ui,"Estado",if self.installation.is_some(){"Encontrada"}else{"Não encontrada"});
+                        if let Some(ac)=&self.installation{info_row(ui,"Pasta do jogo",&ac.root.display().to_string());info_row(ui,"Executável",&ac.executable.display().to_string());info_row(ui,"Carros",&ac.car_count.to_string());info_row(ui,"Pistas",&ac.track_count.to_string());}
+                        ui.add_space(8.0);if ui.button("↻  Verificar instalação novamente").clicked(){self.refresh_detection();}
+                        ui.separator();ui.label(RichText::new("CAMINHOS DE CONFIGURAÇÃO").size(9.0).strong().color(ACCENT));
+                        info_row(ui,"Configurações do jogo","Documents / Assetto Corsa / cfg");
+                        info_row(ui,"Configurações CSP","Documents / Assetto Corsa / cfg / extension");
+                        ui.label(RichText::new("Os caminhos finais serão resolvidos pelo ambiente Wine/Windows em tempo de execução.").size(10.0).color(MUTED));
+                    }
+                    SettingsPage::Controls=>{
+                        ui.label(RichText::new("DISPOSITIVO ATIVO").size(9.0).strong().color(ACCENT));
+                        let mut input="Teclado";egui::ComboBox::from_id_source("input_device").selected_text(input).show_ui(ui,|ui|{for v in ["Teclado","Controle","Volante"]{ui.selectable_value(&mut input,v,v);}});
+                        ui.separator();ui.label(RichText::new("ASSISTENTE DE CONFIGURAÇÃO").size(9.0).strong().color(ACCENT));
+                        for (name,desc) in [("Direção","Eixo, zona morta e linearidade"),("Acelerador","Eixo e sensibilidade"),("Freio","Eixo, saturação e gamma"),("Embreagem","Eixo e ponto de atuação"),("Câmbio","Teclas e comandos sequenciais")]{
+                            ui.horizontal(|ui|{ui.vertical(|ui|{ui.label(RichText::new(name).strong());ui.label(RichText::new(desc).size(10.0).color(MUTED));});ui.with_layout(Layout::right_to_left(Align::Center),|ui|{let _=ui.button("Configurar");});});ui.separator();
+                        }
+                    }
+                    SettingsPage::Video=>{
+                        ui.label(RichText::new("TELA").size(9.0).strong().color(ACCENT));
+                        ui.checkbox(&mut self.fullscreen,"Tela cheia");ui.checkbox(&mut self.vsync,"Sincronização vertical");
+                        let mut resolution="1600 × 900";egui::ComboBox::from_label("Resolução").selected_text(resolution).show_ui(ui,|ui|{for v in ["1280 × 720","1366 × 768","1600 × 900","1920 × 1080","2560 × 1440"]{ui.selectable_value(&mut resolution,v,v);}});
+                        ui.separator();ui.label(RichText::new("QUALIDADE GRÁFICA").size(9.0).strong().color(ACCENT));
+                        for (name,vals) in [("Antialiasing",vec!["Desativado","2x","4x","8x"]),("Filtro anisotrópico",vec!["Desativado","4x","8x","16x"]),("Reflexos",vec!["Desativado","Baixo","Médio","Alto"]),("Sombras",vec!["Baixo","Médio","Alto","Ultra"])]{let mut value=vals[2];egui::ComboBox::from_label(name).selected_text(value).show_ui(ui,|ui|{for v in &vals{ui.selectable_value(&mut value,*v,*v);}});}
+                        ui.label(RichText::new("Controles visuais; gravação em video.ini será conectada depois.").size(10.0).color(MUTED));
+                    }
+                    SettingsPage::Audio=>{
+                        ui.label(RichText::new("MIXAGEM").size(9.0).strong().color(ACCENT));
+                        labeled_slider(ui,"Volume geral",80.0,0.0..=100.0,"%");labeled_slider(ui,"Motor",85.0,0.0..=100.0,"%");labeled_slider(ui,"Pneus",75.0,0.0..=100.0,"%");labeled_slider(ui,"Ambiente",70.0,0.0..=100.0,"%");labeled_slider(ui,"Interface",65.0,0.0..=100.0,"%");
+                        ui.separator();let mut output="Padrão do sistema";egui::ComboBox::from_label("Saída de áudio").selected_text(output).show_ui(ui,|ui|{for v in ["Padrão do sistema","Alto-falantes","Fones de ouvido"]{ui.selectable_value(&mut output,v,v);}});
+                    }
+                    SettingsPage::Csp=>{
+                        ui.horizontal(|ui|{ui.label(RichText::new("CUSTOM SHADERS PATCH").strong());ui.with_layout(Layout::right_to_left(Align::Center),|ui|{ui.label(RichText::new(if self.installation.as_ref().is_some_and(|a|a.has_csp){"DETECTADO"}else{"NÃO DETECTADO"}).size(9.0).color(if self.installation.as_ref().is_some_and(|a|a.has_csp){GREEN}else{MUTED}));});});
+                        ui.separator();ui.label(RichText::new("MÓDULOS PRINCIPAIS").size(9.0).strong().color(ACCENT));
+                        ui.checkbox(&mut self.weather_fx,"WeatherFX — clima dinâmico");ui.checkbox(&mut self.rain_fx,"RainFX — chuva e pista molhada");
+                        for (name,desc) in [("Lighting FX","Iluminação e luzes"),("Particles FX","Partículas e efeitos"),("New AI behavior","Comportamento de IA"),("Neural / Extra FX","Recursos gráficos adicionais")]{
+                            ui.horizontal(|ui|{ui.vertical(|ui|{ui.label(RichText::new(name).strong());ui.label(RichText::new(desc).size(10.0).color(MUTED));});ui.with_layout(Layout::right_to_left(Align::Center),|ui|{let _=ui.button("Abrir");});});ui.separator();
+                        }
+                        ui.label(RichText::new("A lista real será montada dinamicamente a partir de extension/config e do manifesto CSP.").size(10.0).color(MUTED));
+                    }
+                    SettingsPage::Content=>{
+                        ui.label(RichText::new("BIBLIOTECAS").size(9.0).strong().color(ACCENT));
+                        for (name,path) in [("Carros","content/cars"),("Pistas","content/tracks"),("Apps","apps"),("Clima","weather"),("Showrooms","showroom")] {info_row(ui,name,path);}
+                        ui.separator();ui.checkbox(&mut self.show_advanced,"Exibir conteúdo desativado");ui.checkbox(&mut self.dark_mode,"Exibir pré-visualizações");ui.label("Cache, favoritos, tags e regras de organização serão configurados aqui.");
+                    }
+                    SettingsPage::Developer=>{
+                        ui.label(RichText::new("DIAGNÓSTICO").size(9.0).strong().color(ACCENT));
+                        info_row(ui,"Versão","0.1.0");info_row(ui,"Interface","egui / eframe");info_row(ui,"Plataforma","Windows / Wine");info_row(ui,"Instalação AC",if self.installation.is_some(){"Disponível"}else{"Ausente"});
+                        ui.separator();if ui.button("↻ Atualizar diagnóstico").clicked(){self.refresh_detection();}
+                        ui.label(RichText::new("Logs locais, exportação de diagnóstico e relatório de compatibilidade serão adicionados nesta seção.").size(10.0).color(MUTED));
+                    }
                 }
-                ui.add_space(15.0); ui.separator();
-                ui.horizontal(|ui| { if ui.button("Restaurar padrão").clicked(){self.status_message="Valores padrão restaurados na interface.".into();} if ui.button("Salvar alterações").clicked(){self.status_message="Persistência das preferências será implementada na próxima etapa.".into();} });
+                ui.add_space(14.0);ui.separator();
+                ui.horizontal(|ui|{if ui.button("Restaurar padrão").clicked(){self.status_message="Padrões da interface restaurados; nenhuma configuração do jogo foi alterada.".into();}if ui.button("Salvar alterações").clicked(){self.status_message="As preferências ainda não são gravadas em disco.".into();}});
             });
         });
     }
