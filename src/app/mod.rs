@@ -19,7 +19,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
-    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize,
+    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, library_detail_tab: usize,
     search: String, selected_car: String, selected_track: String, selected_layout: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
@@ -36,7 +36,7 @@ impl GcLauncherApp {
         };
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, search: String::new(),
+            drive_tab: DriveTab::Car, content_tab: 0, library_detail_tab: 0, search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
@@ -325,16 +325,62 @@ impl GcLauncherApp {
         ui.add_space(12.0);
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
-                ui.label(RichText::new(if cars { "DETALHES DO VEÍCULO" } else { "DETALHES DO CIRCUITO" }).size(9.0).strong().color(ACCENT));
-                ui.add_space(5.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(if cars { "DETALHES DO VEÍCULO" } else { "DETALHES DO CIRCUITO" }).size(9.0).strong().color(ACCENT));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new("PRÉ-VISUALIZAÇÃO").size(8.0).color(MUTED));
+                    });
+                });
+                ui.add_space(4.0);
                 ui.heading(RichText::new(if cars { &self.selected_car } else { &self.selected_track }).size(16.0));
-                ui.label(RichText::new(if cars { "Informações do carro selecionado" } else { "Informações da pista selecionada" }).size(10.0).color(MUTED));
+                ui.label(RichText::new(if cars { "Painel do carro selecionado" } else { "Painel da pista selecionada" }).size(10.0).color(MUTED));
                 ui.separator();
-                info_row(ui, "Identificador", if cars { &self.selected_car } else { &self.selected_track });
-                info_row(ui, "Origem", "Biblioteca local");
-                info_row(ui, "Estado", "Aguardando leitura dos metadados");
-                info_row(ui, if cars { "Skins" } else { "Layouts" }, "—");
-                ui.add_space(7.0);
+                ui.horizontal(|ui| {
+                    for (i, label) in if cars { ["Visão geral", "Skins", "Dados", "Setups"] } else { ["Visão geral", "Layouts", "Pits", "Dados"] } .iter().enumerate() {
+                        if ui.selectable_label(self.library_detail_tab == i, *label).clicked() { self.library_detail_tab = i; }
+                    }
+                });
+                ui.add_space(8.0);
+                match self.library_detail_tab {
+                    0 => {
+                        info_row(ui, "Identificador", if cars { &self.selected_car } else { &self.selected_track });
+                        info_row(ui, "Origem", "Biblioteca local");
+                        info_row(ui, "Estado", "Aguardando indexação completa");
+                        info_row(ui, if cars { "Variantes" } else { "Layouts" }, "Aguardando leitura");
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(if cars { "Marca, modelo, ano, classe e especificações serão extraídos dos metadados do veículo." } else { "País, comprimento, sentido, elevação e dados de cada layout serão extraídos dos metadados da pista." }).size(9.0).color(MUTED));
+                    }
+                    1 => {
+                        ui.label(RichText::new(if cars { "SKINS DISPONÍVEIS" } else { "LAYOUTS DISPONÍVEIS" }).size(9.0).strong().color(MUTED));
+                        for (name, detail) in if cars { [("Default", "Pintura padrão · prévia indisponível"), ("Factory", "Pintura alternativa · prévia indisponível"), ("Custom", "Conteúdo personalizado · não indexado")] } else { [("Grand Prix", "Layout principal · mapa indisponível"), ("National", "Traçado alternativo · mapa indisponível"), ("Short", "Traçado curto · não indexado")] } {
+                            ui.horizontal(|ui| {
+                                let (rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 27.0), egui::Sense::hover());
+                                ui.painter().rect_filled(rect, 3.0, PANEL_ALT);
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new(name).strong().size(10.0));
+                                    ui.label(RichText::new(detail).size(8.0).color(MUTED));
+                                });
+                            });
+                            ui.add_space(4.0);
+                        }
+                    }
+                    2 => {
+                        ui.label(RichText::new(if cars { "DADOS TÉCNICOS" } else { "ESTRUTURA DO CIRCUITO" }).size(9.0).strong().color(MUTED));
+                        for (key, value) in if cars { [("Motor", "Aguardando ui_car.json"), ("Tração", "Aguardando metadados"), ("Potência", "—"), ("Massa", "—")] } else { [("Extensão", "—"), ("Curvas", "—"), ("Boxes", "—"), ("Pit lane", "Aguardando leitura")] } {
+                            info_row(ui, key, value);
+                        }
+                    }
+                    _ => {
+                        ui.label(RichText::new(if cars { "SETUPS LOCAIS" } else { "INFORMAÇÕES ADICIONAIS" }).size(9.0).strong().color(MUTED));
+                        for (name, detail) in [("Default", "Padrão do conteúdo"), ("Personalizado", "Arquivos do usuário"), ("Compatibilidade", "Aguardando verificação")] {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(name).strong().size(10.0));
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new(detail).size(8.0).color(MUTED)); });
+                            });
+                        }
+                    }
+                }
+                ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     let _ = ui.button("Abrir pasta");
                     let _ = ui.button("Propriedades");
@@ -344,19 +390,24 @@ impl GcLauncherApp {
             Self::card(&mut cols[1], |ui| {
                 ui.label(RichText::new("AÇÕES RÁPIDAS").size(9.0).strong().color(ACCENT));
                 ui.add_space(5.0);
-                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(if cars { "▶  Usar no Quick Drive" } else { "▶  Usar no Quick Drive" })).clicked() {
+                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("▶  Usar no Quick Drive")).clicked() {
                     self.page = Page::Drive;
                     self.drive_tab = if cars { DriveTab::Car } else { DriveTab::Track };
                 }
                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(if cars { "▧  Gerenciar skins" } else { "▤  Gerenciar layouts" })).clicked() {
-                    self.status_message = "O gerenciador detalhado será conectado à biblioteca local.".into();
+                    self.library_detail_tab = 1;
+                    self.status_message = "Painel de gerenciamento visual selecionado; integração local pendente.".into();
                 }
                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("⚙  Configurações do conteúdo")).clicked() {
                     self.page = Page::Settings;
                     self.settings_page = SettingsPage::Content;
                 }
-                ui.add_space(6.0);
-                ui.label(RichText::new("Os dados deste painel serão preenchidos pelo scanner da instalação.").size(10.0).color(MUTED));
+                ui.add_space(9.0);
+                ui.label(RichText::new("INFORMAÇÕES DA BIBLIOTECA").size(9.0).strong().color(MUTED));
+                info_row(ui, "Itens detectados", &count.to_string());
+                info_row(ui, "Pesquisa", if self.search.is_empty() { "Sem filtro" } else { "Texto informado" });
+                ui.add_space(5.0);
+                ui.label(RichText::new("Os cartões e os dados de exemplo são elementos de interface. O scanner ainda não associa cada pasta a estes registros.").size(9.0).color(MUTED));
             });
         });
         ui.add_space(10.0);
