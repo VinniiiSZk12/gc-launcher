@@ -66,6 +66,15 @@ fn text_value(value: &str, max: usize) -> String {
         .take(max).collect::<String>()
 }
 
+fn setup_value(value: &str) -> String {
+    value.chars()
+        .filter(|ch| !ch.is_control() && !matches!(ch, '[' | ']' | '=' | '/' | '\\' | ':'))
+        .take(80)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
 fn number(value: f32, min: f32, max: f32) -> String {
     if value.is_finite() { format!("{:.2}", value.clamp(min, max)) } else { format!("{:.2}", min) }
 }
@@ -181,14 +190,14 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     let player_nationality = text_value(&config.player_nationality, 32);
     let player_nation_code = player_nationality.chars().take(3).collect::<String>().to_ascii_uppercase();
     writeln!(output, "\n[CAR_0]\nMODEL=-\nMODEL_CONFIG=\nSKIN={}\nSETUP={}\nBALLAST={}\nRESTRICTOR={}\nDRIVER_NAME={}\nNATIONALITY={}\nNATION_CODE={}",
-        skin, id_value(&config.player_setup, "").to_ascii_lowercase(),
+        skin, setup_value(&config.player_setup),
         number(config.player_ballast, 0.0, 200.0), number(config.player_restrictor, 0.0, 100.0),
         player_name, player_nationality, player_nation_code).unwrap();
 
     for (index, opponent) in opponents.iter().enumerate() {
         let model = id_value(&opponent.car_id, &car);
         let opponent_skin = id_value(&opponent.skin_id, "default");
-        let opponent_setup = id_value(&opponent.setup, "").to_ascii_lowercase();
+        let opponent_setup = setup_value(&opponent.setup);
         let driver = text_value(&opponent.driver_name, 48);
         let nationality = text_value(&opponent.nationality, 32);
         writeln!(output, "\n[CAR_{}]\nMODEL={}\nMODEL_CONFIG=\nSKIN={}\nSETUP={}\nAI_LEVEL={}\nAI_AGGRESSION={}\nDRIVER_NAME={}\nBALLAST={}\nRESTRICTOR={}\nNATIONALITY={}\nNATION_CODE={}",
@@ -409,7 +418,7 @@ mod tests {
         SessionConfig {
             session: 2, car_id: "ks_ferrari_sf15t".into(), skin_id: "default".into(),
             player_driver_name: "Test Driver".into(), player_nationality: "BRA".into(),
-            player_setup: "aggressive".into(),
+            player_setup: "High Downforce".into(),
             track_id: "ks_barcelona".into(), track_layout: "layout_gp".into(),
             laps: 5, duration_minutes: 20.0, weekend_practice_minutes: 10.0,
             weekend_qualifying_minutes: 15.0, ai_level: 90.0, penalties: true,
@@ -422,7 +431,7 @@ mod tests {
             abs: true, traction_control: false, auto_clutch: true,
             fuel: true, tyre_wear: true, damage: true, tyre_blankets: false,
             opponents: vec![Opponent {
-                car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(), setup: "qualifying".into(),
+                car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(), setup: "GT3 Sprint".into(),
                 driver_name: "Driver 1".into(), nationality: "DEU".into(),
                 ai_level: 95.0, aggression: 60.0, ballast: 5.0, restrictor: 0.0,
             }],
@@ -435,12 +444,12 @@ mod tests {
         assert!(ini.contains("CARS=2"));
         assert!(ini.contains("DRIVER_NAME=Test Driver"));
         assert!(ini.contains("NATIONALITY=BRA"));
-        assert!(ini.contains("SETUP=aggressive"));
+        assert!(ini.contains("SETUP=High Downforce"));
         assert!(ini.contains("RACE_LAPS=5"));
         assert!(ini.contains("JUMP_START_PENALTY=2"));
         assert!(ini.contains("[CAR_1]"));
         assert!(ini.contains("MODEL=ks_mercedes_amg_gt3"));
-        assert!(ini.contains("SETUP=qualifying"));
+        assert!(ini.contains("SETUP=GT3 Sprint"));
         assert!(ini.contains("STARTING_POSITION=2"));
         assert!(ini.contains("SUN_ANGLE=16.00"));
         let assists = render_assists_ini(&base_config());
