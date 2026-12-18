@@ -950,11 +950,11 @@ impl GcLauncherApp {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let preset_names = self.drive_presets.iter().enumerate().map(|(index, preset)| (index, preset.name.clone())).collect::<Vec<_>>();
-            let selected_name = self.selected_drive_preset.and_then(|index| self.drive_presets.get(index)).map(|preset| preset.name.as_str()).unwrap_or("Custom");
+            let selected_name = self.selected_drive_preset.and_then(|index| self.drive_presets.get(index)).map(|preset| preset.name.clone()).unwrap_or_else(|| "Custom".into());
             let mut selected = self.selected_drive_preset;
             egui::ComboBox::from_id_source("qd_presets")
                 .width(210.0)
-                .selected_text(selected_name)
+                .selected_text(&selected_name)
                 .show_ui(ui, |ui| {
                     for (index, name) in &preset_names {
                         ui.selectable_value(&mut selected, Some(*index), name);
