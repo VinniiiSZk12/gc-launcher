@@ -613,17 +613,6 @@ impl GcLauncherApp {
             });
         });
         ui.add_space(10.0);
-        let session_names = ["Prática", "Classificação", "Corrida", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"];
-        let session_descriptions = [
-            "Treino livre para ajustar o carro e conhecer o circuito.",
-            "Sessão de voltas rápidas com foco em tempo de volta.",
-            "Corrida com grid de largada, voltas e regras de prova.",
-            "Tentativa individual para registrar a melhor volta.",
-            "Tráfego contínuo de veículos na pista.",
-            "Sessão orientada a ângulo, controle e pontuação de drift.",
-            "Disputa de aceleração em linha reta.",
-            "Desafio por tempo em um percurso definido.",
-        ];
         ui.horizontal(|ui| {
             for (tab, label) in [(DriveTab::Conditions,"Condições"),(DriveTab::Opponents,"Oponentes"),(DriveTab::Assists,"Assistências"),(DriveTab::Weather,"Clima")] {
                 if ui.selectable_label(self.drive_tab == tab, label).clicked() { self.drive_tab = tab; }
