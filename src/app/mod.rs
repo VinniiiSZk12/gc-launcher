@@ -33,6 +33,8 @@ fn default_track_session_start() -> Option<f32> { None }
 fn default_track_session_transfer() -> Option<f32> { None }
 fn default_track_randomness() -> Option<f32> { None }
 fn default_track_lap_gain() -> Option<f32> { None }
+fn default_wind_speed_min() -> Option<f32> { None }
+fn default_wind_speed_max() -> Option<f32> { None }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
 fn controls_preset_label(value: &str) -> String {
@@ -207,6 +209,12 @@ struct QuickDrivePreset {
     time: f32,
     temperature: f32,
     wind_speed: f32,
+    #[serde(default = "default_wind_speed_min")]
+    wind_speed_min: Option<f32>,
+    #[serde(default = "default_wind_speed_max")]
+    wind_speed_max: Option<f32>,
+    #[serde(default)]
+    random_wind_speed: bool,
     wind_direction: f32,
     ballast: f32,
     restrictor: f32,
@@ -271,7 +279,8 @@ pub struct GcLauncherApp {
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
     ui_scale: f32, status_message: String,
     drive_time: f32, drive_random_time: bool, drive_time_multiplier: f32,
-    drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
+    drive_temperature: f32, drive_wind_speed: f32, drive_wind_speed_min: f32,
+    drive_wind_speed_max: f32, drive_random_wind_speed: bool, drive_wind_direction: f32,
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
     drive_track_session_start: f32, drive_track_session_transfer: f32,
@@ -362,7 +371,11 @@ impl GcLauncherApp {
             drive_random_time: saved_bool("gc.drive_random_time", false),
             drive_time_multiplier: saved_f32("gc.drive_time_multiplier", 1.0).clamp(0.1, 60.0),
             drive_temperature: saved_f32("gc.drive_temperature", 22.0),
-            drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0), drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
+            drive_wind_speed: saved_f32("gc.drive_wind_speed", 4.0).clamp(0.0, 30.0),
+            drive_wind_speed_min: saved_f32("gc.drive_wind_speed_min", saved_f32("gc.drive_wind_speed", 4.0)).clamp(0.0, 30.0),
+            drive_wind_speed_max: saved_f32("gc.drive_wind_speed_max", saved_f32("gc.drive_wind_speed", 4.0)).clamp(0.0, 30.0),
+            drive_random_wind_speed: saved_bool("gc.drive_random_wind_speed", false),
+            drive_wind_direction: saved_f32("gc.drive_wind_direction", 180.0),
             drive_ballast: saved_f32("gc.drive_ballast", 0.0), drive_restrictor: saved_f32("gc.drive_restrictor", 0.0),
             drive_opponents, drive_position: saved_f32("gc.drive_position", 1.0),
             drive_aggression: saved_f32("gc.drive_aggression", 50.0), drive_density: saved_f32("gc.drive_density", 80.0),
@@ -1007,7 +1020,8 @@ impl GcLauncherApp {
             do_not_record_ghost: self.drive_do_not_record_ghost, ghost_advantage: self.drive_ghost_advantage,
             time: self.drive_time, random_time: self.drive_random_time,
             time_multiplier: self.drive_time_multiplier, temperature: self.drive_temperature,
-            wind_speed: self.drive_wind_speed, wind_direction: self.drive_wind_direction,
+            wind_speed_min: if self.drive_random_wind_speed { self.drive_wind_speed_min } else { self.drive_wind_speed },
+            wind_speed_max: if self.drive_random_wind_speed { self.drive_wind_speed_max } else { self.drive_wind_speed }, wind_direction: self.drive_wind_direction,
             ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
             position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
             weather: self.drive_weather.clone(), track_state: self.drive_track_state.clone(),
@@ -1070,6 +1084,9 @@ impl GcLauncherApp {
         self.drive_time_multiplier = preset.time_multiplier.clamp(0.1, 60.0);
         self.drive_temperature = preset.temperature.clamp(0.0, 40.0);
         self.drive_wind_speed = preset.wind_speed.clamp(0.0, 30.0);
+        self.drive_wind_speed_min = preset.wind_speed_min.unwrap_or(preset.wind_speed).clamp(0.0, 30.0);
+        self.drive_wind_speed_max = preset.wind_speed_max.unwrap_or(preset.wind_speed).clamp(self.drive_wind_speed_min, 30.0);
+        self.drive_random_wind_speed = preset.random_wind_speed;
         self.drive_wind_direction = preset.wind_direction.rem_euclid(360.0);
         self.drive_ballast = preset.ballast.clamp(0.0, 200.0);
         self.drive_restrictor = preset.restrictor.clamp(0.0, 100.0);
@@ -1232,6 +1249,9 @@ impl GcLauncherApp {
             time_multiplier: self.drive_time_multiplier,
             ambient_temperature: self.drive_temperature,
             wind_speed: self.drive_wind_speed,
+            wind_speed_min: Some(self.drive_wind_speed_min),
+            wind_speed_max: Some(self.drive_wind_speed_max),
+            random_wind_speed: self.drive_random_wind_speed,
             wind_direction: self.drive_wind_direction,
             weather: self.drive_weather.clone(),
             track_state: self.drive_track_state.clone(),
@@ -1503,7 +1523,13 @@ impl GcLauncherApp {
                             });
                         ui.add_space(12.0);
                         ui.label(RichText::new("WIND SPEED").size(9.0).strong().color(MUTED));
-                        ui.add(egui::Slider::new(&mut self.drive_wind_speed, 0.0..=30.0).show_value(true).suffix(" km/h"));
+                        ui.checkbox(&mut self.drive_random_wind_speed, "Random wind speed");
+                        if self.drive_random_wind_speed {
+                            ui.add(egui::Slider::new(&mut self.drive_wind_speed_min, 0.0..=self.drive_wind_speed_max).show_value(true).text("Min").suffix(" km/h"));
+                            ui.add(egui::Slider::new(&mut self.drive_wind_speed_max, self.drive_wind_speed_min..=30.0).show_value(true).text("Max").suffix(" km/h"));
+                        } else {
+                            ui.add(egui::Slider::new(&mut self.drive_wind_speed, 0.0..=30.0).show_value(true).suffix(" km/h"));
+                        }
                     });
                     columns[2].vertical(|ui| {
                         ui.label(RichText::new("TEMPERATURE").size(9.0).strong().color(MUTED));
@@ -2618,6 +2644,9 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_time_multiplier", self.drive_time_multiplier.to_string());
         storage.set_string("gc.drive_temperature", self.drive_temperature.to_string());
         storage.set_string("gc.drive_wind_speed", self.drive_wind_speed.to_string());
+        storage.set_string("gc.drive_wind_speed_min", self.drive_wind_speed_min.to_string());
+        storage.set_string("gc.drive_wind_speed_max", self.drive_wind_speed_max.to_string());
+        storage.set_string("gc.drive_random_wind_speed", self.drive_random_wind_speed.to_string());
         storage.set_string("gc.drive_wind_direction", self.drive_wind_direction.to_string());
         storage.set_string("gc.drive_ballast", self.drive_ballast.to_string());
         storage.set_string("gc.drive_restrictor", self.drive_restrictor.to_string());
@@ -2926,6 +2955,9 @@ mod quick_drive_tests {
         assert!(preset.slipstream);
         assert!(!preset.random_time);
         assert_eq!(preset.time_multiplier, 1.0);
+        assert!(preset.wind_speed_min.is_none());
+        assert!(preset.wind_speed_max.is_none());
+        assert!(!preset.random_wind_speed);
     }
     
     #[test]
