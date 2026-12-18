@@ -371,8 +371,10 @@ impl GcLauncherApp {
                     let meta = if cars {
                         [entry.brand.as_str(), entry.category.as_str(), entry.year.as_str()]
                             .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
+                    } else if entry.category.is_empty() {
+                        format!("{} layouts", entry.variants.len())
                     } else {
-                        format!("{} · {} layouts", entry.category, entry.variants.len()).trim_matches([' ', '·']).to_owned()
+                        format!("{} · {} layouts", entry.category, entry.variants.len())
                     };
                     ui.label(RichText::new(if meta.is_empty() { entry.id.as_str() } else { meta.as_str() }).color(MUTED).size(10.0));
                     if !entry.enabled {
