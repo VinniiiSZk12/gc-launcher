@@ -113,7 +113,7 @@ pub fn render_assists_ini(config: &SessionConfig) -> String {
         if config.traction_control { 2 } else { 0 },
         u8::from(config.auto_clutch),
         u8::from(config.damage),
-        if config.damage { 1 } else { 0 },
+        if config.damage { 100 } else { 0 },
         if config.fuel { 1 } else { 0 },
         if config.tyre_wear { 1 } else { 0 },
         u8::from(config.tyre_blankets),
@@ -912,6 +912,16 @@ mod tests {
         assert!(assists.contains("SLIPSTREAM=1"));
         assert!(assists.contains("FUEL_RATE=1"));
         assert!(assists.contains("TYRE_WEAR=1"));
+        assert!(assists.contains("DAMAGE=100"));
+    }
+
+    #[test]
+    fn disabling_damage_sets_zero_damage_multiplier() {
+        let mut config = base_config();
+        config.damage = false;
+        let ini = render_assists_ini(&config);
+        assert!(ini.contains("VISUALDAMAGE=0"));
+        assert!(ini.contains("DAMAGE=0"));
     }
 
     #[test]
