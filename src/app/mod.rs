@@ -19,7 +19,7 @@ enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
     installation: Option<AcInstallation>, status: String, page: Page,
-    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, library_detail_tab: usize, library_sort: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
+    settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, library_detail_tab: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_track: String, selected_layout: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
     enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
@@ -36,7 +36,7 @@ impl GcLauncherApp {
         };
         Self {
             installation, status, page: Page::Home, settings_page: SettingsPage::General,
-            drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, library_detail_tab: 0, library_sort: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
+            drive_tab: DriveTab::Car, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, library_detail_tab: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: "ks_ferrari_sf15t".into(), selected_track: "ks_barcelona".into(),
             selected_layout: "Grand Prix".into(), session: 0, dark_mode: true,
             show_sidebar: true, show_advanced: false, enable_abs: false, enable_tc: false,
@@ -382,6 +382,7 @@ impl GcLauncherApp {
             });
         }
         ui.add_space(12.0);
+        let detail_tab = if cars { &mut self.car_detail_tab } else { &mut self.track_detail_tab };
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
                 ui.horizontal(|ui| {
@@ -396,11 +397,11 @@ impl GcLauncherApp {
                 ui.separator();
                 ui.horizontal(|ui| {
                     for (i, label) in (if cars { ["Visão geral", "Skins", "Dados", "Setups"] } else { ["Visão geral", "Layouts", "Pits", "Dados"] }).iter().enumerate() {
-                        if ui.selectable_label(self.library_detail_tab == i, *label).clicked() { self.library_detail_tab = i; }
+                        if ui.selectable_label(*detail_tab == i, *label).clicked() { *detail_tab = i; }
                     }
                 });
                 ui.add_space(8.0);
-                match self.library_detail_tab {
+                match *detail_tab {
                     0 => {
                         info_row(ui, "Identificador", if cars { &self.selected_car } else { &self.selected_track });
                         info_row(ui, "Origem", "Biblioteca local");
@@ -454,7 +455,7 @@ impl GcLauncherApp {
                     self.drive_tab = if cars { DriveTab::Car } else { DriveTab::Track };
                 }
                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(if cars { "▧  Gerenciar skins" } else { "▤  Gerenciar layouts" })).clicked() {
-                    self.library_detail_tab = 1;
+                    *detail_tab = 1;
                     self.status_message = "Painel de gerenciamento visual selecionado; integração local pendente.".into();
                 }
                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("⚙  Configurações do conteúdo")).clicked() {
