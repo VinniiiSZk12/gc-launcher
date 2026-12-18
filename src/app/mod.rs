@@ -457,14 +457,26 @@ impl GcLauncherApp {
             }
         });
         ui.add_space(10.0);
+        let session_names = ["Prática", "Classificação", "Corrida", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"];
+        let session_descriptions = [
+            "Treino livre para ajustar o carro e conhecer o circuito.",
+            "Sessão de voltas rápidas com foco em tempo de volta.",
+            "Corrida com grid de largada, voltas e regras de prova.",
+            "Tentativa individual para registrar a melhor volta.",
+            "Tráfego contínuo de veículos na pista.",
+            "Sessão orientada a ângulo, controle e pontuação de drift.",
+            "Disputa de aceleração em linha reta.",
+            "Desafio por tempo em um percurso definido.",
+        ];
         egui::Frame::none().fill(Color32::from_rgb(34, 48, 62)).stroke(Stroke::new(1.0, Color32::from_rgb(54, 83, 109))).rounding(7.0).inner_margin(egui::Margin::symmetric(13.0, 10.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(RichText::new("PREPARAÇÃO DE SESSÃO").size(9.0).strong().color(ACCENT));
-                    ui.label(RichText::new(format!("{}  ·  {}  ·  {}", ["Prática", "Classificação", "Corrida", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"][self.session], self.selected_car, self.selected_track)).size(13.0).strong().color(TEXT));
+                    ui.label(RichText::new(format!("{}  ·  {}  ·  {}", session_names[self.session], self.selected_car, self.selected_track)).size(13.0).strong().color(TEXT));
+                    ui.label(RichText::new(session_descriptions[self.session]).size(10.0).color(MUTED));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new("CONFIGURAÇÃO LOCAL").size(9.0).color(MUTED));
+                    ui.label(RichText::new(format!("MODO {:02}", self.session + 1)).size(9.0).strong().color(ACCENT));
                 });
             });
         });
@@ -507,7 +519,17 @@ impl GcLauncherApp {
                 egui::ComboBox::from_label("Sessão").selected_text(["Prática","Classificação","Corrida","Hotlap","Track Day","Drift","Drag","Time Attack"][self.session]).show_ui(ui, |ui| {
                     for (i, name) in ["Prática","Classificação","Corrida","Hotlap","Track Day","Drift","Drag","Time Attack"].iter().enumerate() { ui.selectable_value(&mut self.session, i, *name); }
                 });
-                ui.add_space(8.0); labeled_slider(ui, "Duração", 20.0, 1.0..=120.0, " min"); labeled_slider(ui, "Número de voltas", 5.0, 1.0..=99.0, " voltas");
+                ui.add_space(8.0);
+                match self.session {
+                    0 => { labeled_slider(ui, "Duração do treino", 20.0, 1.0..=180.0, " min"); }
+                    1 => { labeled_slider(ui, "Duração da classificação", 15.0, 1.0..=60.0, " min"); }
+                    2 => { labeled_slider(ui, "Número de voltas", 10.0, 1.0..=99.0, " voltas"); labeled_slider(ui, "Largada", 0.0, 0.0..=2.0, " · parada/lançada"); }
+                    3 => { ui.checkbox(&mut self.show_advanced, "Exibir referência de melhor volta"); }
+                    4 => { labeled_slider(ui, "Densidade de tráfego", 80.0, 0.0..=100.0, "%"); labeled_slider(ui, "Duração", 20.0, 1.0..=180.0, " min"); }
+                    5 => { labeled_slider(ui, "Meta de pontuação", 5000.0, 0.0..=20000.0, " pts"); }
+                    6 => { labeled_slider(ui, "Distância", 400.0, 100.0..=1600.0, " m"); }
+                    _ => { labeled_slider(ui, "Tempo-alvo", 120.0, 30.0..=600.0, " s"); }
+                }
                 ui.separator(); ui.label(RichText::new("Resumo").color(MUTED).size(11.0));
                 info_row(ui, "Carro", &self.selected_car); info_row(ui, "Pista", &self.selected_track); info_row(ui, "Layout", &self.selected_layout);
                 ui.add_space(12.0);
