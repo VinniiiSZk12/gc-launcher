@@ -171,8 +171,6 @@ impl GcLauncherApp {
             }
         });
         ui.add_space(12.0);
-        ui.horizontal(|ui| { for (i, label) in ["Todos", "Favoritos", "Recentes", "Desativados"].iter().enumerate() { if ui.selectable_label(self.content_tab == i, *label).clicked() { self.content_tab = i; } } });
-        ui.add_space(10.0);
         let count = self.installation.as_ref().map(|a| if cars { a.car_count } else { a.track_count }).unwrap_or(0);
         ui.label(RichText::new(format!("{count} itens encontrados  ·  Visualização em cartões")).size(11.0).color(MUTED));
         ui.add_space(8.0);
