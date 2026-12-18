@@ -286,16 +286,27 @@ impl CarDataRestore {
         use std::fs;
         let mut errors = Vec::new();
         for (original, backup) in self.backups.drain(..).rev() {
-            if backup.is_file() {
-                if original.exists() {
-                    if let Err(error) = fs::remove_file(&original) {
-                        errors.push(format!("Não foi possível liberar {}: {error}", original.display()));
-                        continue;
-                    }
+            let backup_metadata = match fs::symlink_metadata(&backup) {
+                Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => metadata,
+                Ok(_) => {
+                    errors.push(format!("Backup inválido preservado: {}", backup.display()));
+                    continue;
                 }
-                if let Err(error) = fs::rename(&backup, &original) {
-                    errors.push(format!("Não foi possível restaurar {}: {error}", original.display()));
+                Err(_) => continue,
+            };
+            let _ = backup_metadata;
+            if let Ok(metadata) = fs::symlink_metadata(&original) {
+                if !metadata.is_file() || metadata.file_type().is_symlink() {
+                    errors.push(format!("Destino inválido; backup preservado: {}", original.display()));
+                    continue;
                 }
+                if let Err(error) = fs::remove_file(&original) {
+                    errors.push(format!("Não foi possível liberar {}: {error}", original.display()));
+                    continue;
+                }
+            }
+            if let Err(error) = fs::rename(&backup, &original) {
+                errors.push(format!("Não foi possível restaurar {}: {error}", original.display()));
             }
         }
         if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
@@ -307,7 +318,11 @@ pub fn unpacked_data_restore_available(root: &std::path::Path) -> bool {
     std::fs::read_dir(cars).ok().into_iter().flatten()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
-        .any(|entry| entry.path().join("data.acd.gc-backup").is_file())
+        .any(|entry| {
+            let path = entry.path();
+            path.join("data.acd.gc-backup").is_file()
+                || path.join("data").join("car.ini.gc-backup").is_file()
+        })
 }
 
 pub fn restore_unpacked_data_for_root(root: &std::path::Path) -> Result<usize, String> {
@@ -325,26 +340,38 @@ pub fn restore_unpacked_data_for_root(root: &std::path::Path) -> Result<usize, S
         if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) { continue; }
         let Ok(canonical_car) = path.canonicalize() else { continue; };
         if !canonical_car.starts_with(&canonical_root) { continue; }
-        let backup = path.join("data.acd.gc-backup");
-        let original = path.join("data.acd");
-        let backup_metadata = match fs::symlink_metadata(&backup) {
-            Ok(metadata) => metadata,
-            Err(_) => continue,
-        };
         let car_name = path.file_name().map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| "car".to_owned());
-        if backup_metadata.file_type().is_symlink() || !backup_metadata.is_file() {
-            errors.push(format!("{} possui um backup inválido; ele foi preservado.", car_name));
-            continue;
+        let backups = [
+            (path.join("data.acd.gc-backup"), path.join("data.acd"), false),
+            (path.join("data").join("car.ini.gc-backup"), path.join("data").join("car.ini"), true),
+        ];
+        let mut restored_car = false;
+        for (backup, original, replace_existing) in backups {
+            let backup_metadata = match fs::symlink_metadata(&backup) {
+                Ok(metadata) => metadata,
+                Err(_) => continue,
+            };
+            if backup_metadata.file_type().is_symlink() || !backup_metadata.is_file() {
+                errors.push(format!("{} possui um backup inválido; ele foi preservado.", car_name));
+                continue;
+            }
+            if let Ok(metadata) = fs::symlink_metadata(&original) {
+                if !replace_existing || !metadata.is_file() || metadata.file_type().is_symlink() {
+                    errors.push(format!("{} já possui um arquivo de destino; o backup foi preservado.", original.display()));
+                    continue;
+                }
+                if let Err(error) = fs::remove_file(&original) {
+                    errors.push(format!("Não foi possível liberar {}: {error}", original.display()));
+                    continue;
+                }
+            }
+            match fs::rename(&backup, &original) {
+                Ok(()) => restored_car = true,
+                Err(error) => errors.push(format!("{}: {error}", original.display())),
+            }
         }
-        if fs::symlink_metadata(&original).is_ok() {
-            errors.push(format!("{} já possui data.acd; o backup foi preservado.", car_name));
-            continue;
-        }
-        match fs::rename(&backup, &original) {
-            Ok(()) => restored += 1,
-            Err(error) => errors.push(format!("{}: {error}", original.display())),
-        }
+        if restored_car { restored += 1; }
     }
 
     if errors.is_empty() { Ok(restored) } else { Err(errors.join("; ")) }
@@ -980,9 +1007,12 @@ mod tests {
         let car = root.join("content/cars/ks_ferrari_sf15t");
         fs::create_dir_all(car.join("data")).unwrap();
         fs::write(car.join("data.acd.gc-backup"), b"original archive").unwrap();
+        fs::write(car.join("data/car.ini"), "[HEADER]\\nVERSION=extended-1\\n").unwrap();
+        fs::write(car.join("data/car.ini.gc-backup"), "[HEADER]\\nVERSION=1\\n").unwrap();
         assert!(unpacked_data_restore_available(&root));
         assert_eq!(restore_unpacked_data_for_root(&root).unwrap(), 1);
         assert_eq!(fs::read(car.join("data.acd")).unwrap(), b"original archive");
+        assert_eq!(fs::read_to_string(car.join("data/car.ini")).unwrap(), "[HEADER]\\nVERSION=1\\n");
         assert!(!unpacked_data_restore_available(&root));
         let _ = fs::remove_dir_all(root);
     }
