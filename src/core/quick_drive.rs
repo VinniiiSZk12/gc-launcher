@@ -52,6 +52,7 @@ pub struct SessionConfig {
     pub damage: bool,
     pub tyre_blankets: bool,
     pub use_unpacked_data: bool,
+    pub controls_preset: String,
     pub opponents: Vec<Opponent>,
 }
 
@@ -447,17 +448,19 @@ impl ConfigFileRestore {
 pub struct RaceIniRestore {
     race: ConfigFileRestore,
     assists: ConfigFileRestore,
+    controls: Option<ConfigFileRestore>,
 }
 
 impl RaceIniRestore {
     pub fn restore(self) -> Result<(), String> {
         let race_result = self.race.restore();
         let assists_result = self.assists.restore();
-        match (race_result, assists_result) {
-            (Ok(()), Ok(())) => Ok(()),
-            (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
-            (Err(race_error), Err(assists_error)) => Err(format!("{race_error}; {assists_error}")),
-        }
+        let controls_result = self.controls.map(ConfigFileRestore::restore).unwrap_or(Ok(()));
+        let mut errors = Vec::new();
+        if let Err(error) = race_result { errors.push(error); }
+        if let Err(error) = assists_result { errors.push(error); }
+        if let Err(error) = controls_result { errors.push(error); }
+        if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
     }
 }
 
@@ -520,8 +523,65 @@ pub fn write_race_ini_for_profile(profile: &std::path::Path, config: &SessionCon
             return Err(error);
         }
     };
+    let controls_restore = if config.controls_preset.trim().is_empty() {
+        None
+    } else {
+        let controllers = directory.join("controllers");
+        let source = controllers.join(&config.controls_preset);
+        let source_metadata = fs::symlink_metadata(&source)
+            .map_err(|error| format!("Preset de controles não encontrado: {error}"));
+        let source_metadata = match source_metadata {
+            Ok(metadata) if metadata.is_file() && !metadata.file_type().is_symlink() => metadata,
+            Ok(_) => {
+                let _ = assists_restore.restore();
+                let _ = race_restore.restore();
+                return Err("O preset de controles não é um arquivo INI válido.".into());
+            }
+            Err(error) => {
+                let _ = assists_restore.restore();
+                let _ = race_restore.restore();
+                return Err(error);
+            }
+        };
+        let _ = source_metadata;
+        let relative = std::path::Path::new(&config.controls_preset);
+        if relative.is_absolute() || relative.components().any(|component| !matches!(component, std::path::Component::Normal(_))) {
+            let _ = assists_restore.restore();
+            let _ = race_restore.restore();
+            return Err("O caminho do preset de controles é inválido.".into());
+        }
+        let canonical_controllers = controllers.canonicalize()
+            .map_err(|error| format!("Pasta de presets de controles indisponível: {error}"));
+        let canonical_source = source.canonicalize()
+            .map_err(|error| format!("Preset de controles indisponível: {error}"));
+        let (canonical_controllers, canonical_source) = match (canonical_controllers, canonical_source) {
+            (Ok(base), Ok(file)) if file.starts_with(&base) => (base, file),
+            _ => {
+                let _ = assists_restore.restore();
+                let _ = race_restore.restore();
+                return Err("O preset de controles aponta para fora da pasta permitida.".into());
+            }
+        };
+        let _ = (canonical_controllers, canonical_source);
+        let controls_content = match fs::read_to_string(&source) {
+            Ok(content) => content,
+            Err(error) => {
+                let _ = assists_restore.restore();
+                let _ = race_restore.restore();
+                return Err(format!("Não foi possível ler o preset de controles: {error}"));
+            }
+        };
+        match write_config_file(&directory, "controls.ini", &controls_content) {
+            Ok(restore) => Some(restore),
+            Err(error) => {
+                let _ = assists_restore.restore();
+                let _ = race_restore.restore();
+                return Err(error);
+            }
+        }
+    };
 
-    Ok((race_path, RaceIniRestore { race: race_restore, assists: assists_restore }))
+    Ok((race_path, RaceIniRestore { race: race_restore, assists: assists_restore, controls: controls_restore }))
 }
 
 pub fn race_ini_restore_available(profile: &std::path::Path) -> bool {
@@ -545,6 +605,11 @@ pub fn restore_race_ini_for_profile(profile: &std::path::Path) -> Result<(), Str
             backup: directory.join("assists.ini.gc-backup"),
             generated_marker: directory.join("assists.ini.gc-generated"),
         },
+        controls: Some(ConfigFileRestore {
+            target: directory.join("controls.ini"),
+            backup: directory.join("controls.ini.gc-backup"),
+            generated_marker: directory.join("controls.ini.gc-generated"),
+        }),
     }.restore()
 }
 
@@ -593,6 +658,7 @@ mod tests {
             abs: true, traction_control: false, auto_clutch: true,
             fuel: true, tyre_wear: true, damage: true, tyre_blankets: false,
             use_unpacked_data: false,
+            controls_preset: String::new(),
             opponents: vec![Opponent {
                 car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(), setup: "GT3 Sprint".into(),
                 driver_name: "Driver 1".into(), nationality: "DEU".into(),
@@ -777,6 +843,43 @@ mod tests {
         assert_eq!(fs::read(player.join("data.acd")).unwrap(), b"current archive");
         assert_eq!(fs::read(player.join("data.acd.gc-backup")).unwrap(), b"pending backup");
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn selected_controls_preset_is_applied_and_restored() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let profile = std::env::temp_dir().join(format!("gc-controls-preset-{nonce}"));
+        let cfg = profile.join("Documents/Assetto Corsa/cfg");
+        let presets = cfg.join("controllers/savedsetups");
+        fs::create_dir_all(&presets).unwrap();
+        fs::write(cfg.join("controls.ini"), b"ORIGINAL_CONTROLS=1").unwrap();
+        fs::write(presets.join("GT3.ini"), "[HEADER]\nINPUT_METHOD=2\n").unwrap();
+
+        let mut config = base_config();
+        config.controls_preset = "savedsetups/GT3.ini".into();
+        let (_, restore) = write_race_ini_for_profile(&profile, &config).unwrap();
+        assert!(fs::read_to_string(cfg.join("controls.ini")).unwrap().contains("INPUT_METHOD=2"));
+        restore.restore().unwrap();
+        assert_eq!(fs::read_to_string(cfg.join("controls.ini")).unwrap(), "ORIGINAL_CONTROLS=1");
+        let _ = fs::remove_dir_all(profile);
+    }
+
+    #[test]
+    fn controls_preset_path_traversal_is_rejected_without_losing_config() {
+        use std::fs;
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let profile = std::env::temp_dir().join(format!("gc-controls-invalid-{nonce}"));
+        let cfg = profile.join("Documents/Assetto Corsa/cfg");
+        fs::create_dir_all(&cfg).unwrap();
+        fs::write(cfg.join("race.ini"), "ORIGINAL_RACE=1").unwrap();
+        let mut config = base_config();
+        config.controls_preset = "../../outside.ini".into();
+        assert!(write_race_ini_for_profile(&profile, &config).is_err());
+        assert_eq!(fs::read_to_string(cfg.join("race.ini")).unwrap(), "ORIGINAL_RACE=1");
+        let _ = fs::remove_dir_all(profile);
     }
 
     #[test]

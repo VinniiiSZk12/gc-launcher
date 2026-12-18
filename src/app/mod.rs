@@ -29,6 +29,42 @@ fn default_jump_start_penalty() -> String { "Disabled".into() }
 fn default_ghost_advantage() -> f32 { 0.5 }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
+fn controls_preset_label(value: &str) -> String {
+    std::path::Path::new(value).file_stem()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| value.to_owned())
+}
+
+fn scan_controls_presets(root: &std::path::Path) -> Vec<String> {
+    fn visit(directory: &std::path::Path, base: &std::path::Path, depth: usize, output: &mut Vec<String>) {
+        if depth > 8 { return; }
+        let Ok(entries) = std::fs::read_dir(directory) else { return; };
+        for entry in entries.filter_map(Result::ok) {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else { continue; };
+            if kind.is_symlink() { continue; }
+            if kind.is_dir() {
+                visit(&path, base, depth + 1, output);
+            } else if kind.is_file()
+                && path.extension().and_then(|extension| extension.to_str())
+                    .map(|extension| extension.eq_ignore_ascii_case("ini")).unwrap_or(false) {
+                if let Ok(relative) = path.strip_prefix(base) {
+                    let value = relative.components()
+                        .filter_map(|component| match component {
+                            std::path::Component::Normal(part) => Some(part.to_string_lossy().into_owned()),
+                            _ => None,
+                        }).collect::<Vec<_>>().join("/");
+                    if !value.is_empty() { output.push(value); }
+                }
+            }
+        }
+    }
+    let base = root.join("Documents").join("Assetto Corsa").join("cfg").join("controllers");
+    let mut options = Vec::new();
+    visit(&base, &base, 0, &mut options);
+    options.sort_by_key(|value| value.to_ascii_lowercase());
+    options
+}
 
 fn default_weather_options() -> Vec<String> {
     vec![
@@ -183,6 +219,8 @@ struct QuickDrivePreset {
     specific_controls: bool,
     custom_data: bool,
     extended_physics: bool,
+    #[serde(default)]
+    controls_preset: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -207,6 +245,7 @@ pub struct GcLauncherApp {
     drive_manual_grid: bool, drive_random_position: bool, drive_opponents_grid: Vec<QuickDriveOpponent>,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
+    drive_controls_preset: String, controls_preset_options: Vec<String>,
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
     setup_cache: HashMap<String, Vec<String>>,
@@ -230,6 +269,9 @@ impl GcLauncherApp {
         let weather_options = installation.as_ref()
             .map(|ac| scan_weather_options(&ac.root))
             .unwrap_or_else(default_weather_options);
+        let controls_preset_options = installation.as_ref()
+            .map(|ac| scan_controls_presets(&ac.root))
+            .unwrap_or_default();
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(8);
         let drive_presets = saved_value("gc.drive_presets").and_then(|value| serde_json::from_str::<Vec<QuickDrivePreset>>(&value).ok()).unwrap_or_default();
@@ -295,6 +337,8 @@ impl GcLauncherApp {
             drive_use_custom_data: saved_bool("gc.drive_use_custom_data", true),
             drive_extended_physics: saved_bool("gc.drive_extended_physics", false),
             drive_start_from: saved_value("gc.drive_start_from").unwrap_or_else(|| "Pits".into()),
+            drive_controls_preset: saved_value("gc.drive_controls_preset").unwrap_or_default(),
+            controls_preset_options,
             drive_presets,
             selected_drive_preset,
             drive_preset_name,
@@ -317,6 +361,9 @@ impl GcLauncherApp {
         self.weather_options = self.installation.as_ref()
             .map(|installation| scan_weather_options(&installation.root))
             .unwrap_or_else(default_weather_options);
+        self.controls_preset_options = self.installation.as_ref()
+            .map(|installation| scan_controls_presets(&installation.root))
+            .unwrap_or_default();
         self.status = if self.installation.is_some() { "Instalação do Assetto Corsa detectada".into() } else { "Assetto Corsa não detectado nesta pasta".into() };
         self.status_message = self.status.clone();
     }
@@ -913,6 +960,7 @@ impl GcLauncherApp {
             fuel: self.fuel, tyre_wear: self.tyre_wear, damage: self.damage,
             tyre_blankets: self.drive_tyre_blankets, specific_controls: self.drive_specific_controls,
             custom_data: self.drive_use_custom_data, extended_physics: self.drive_extended_physics,
+            controls_preset: self.drive_controls_preset.clone(),
         }
     }
 
@@ -980,6 +1028,7 @@ impl GcLauncherApp {
         self.drive_specific_controls = preset.specific_controls;
         self.drive_use_custom_data = preset.custom_data;
         self.drive_extended_physics = preset.extended_physics;
+        self.drive_controls_preset = preset.controls_preset.clone();
     }
 
     fn build_quick_drive_config(&self) -> Result<SessionConfig, String> {
@@ -1116,6 +1165,7 @@ impl GcLauncherApp {
             damage: self.damage,
             tyre_blankets: self.drive_tyre_blankets,
             use_unpacked_data: self.drive_use_custom_data,
+            controls_preset: if self.drive_specific_controls { self.drive_controls_preset.clone() } else { String::new() },
             opponents,
         })
     }
@@ -1361,6 +1411,24 @@ impl GcLauncherApp {
                 ui.add(egui::TextEdit::singleline(&mut self.drive_driver_nationality).desired_width(164.0));
                 ui.add_space(5.0);
                 ui.checkbox(&mut self.drive_specific_controls, "Use specific controls");
+                ui.add_enabled_ui(self.drive_specific_controls, |ui| {
+                    egui::ComboBox::from_id_source("qd_controls_preset")
+                        .selected_text(if self.drive_controls_preset.is_empty() {
+                            "Current controls".to_owned()
+                        } else {
+                            controls_preset_label(&self.drive_controls_preset)
+                        })
+                        .width(164.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.drive_controls_preset, String::new(), "Current controls");
+                            for preset in &self.controls_preset_options {
+                                ui.selectable_value(&mut self.drive_controls_preset, preset.clone(), controls_preset_label(preset));
+                            }
+                        });
+                    if self.controls_preset_options.is_empty() {
+                        ui.label(RichText::new("No presets in cfg/controllers").size(9.0).color(MUTED));
+                    }
+                });
                 ui.checkbox(&mut self.drive_use_custom_data, "Use unpacked data if available");
                 ui.checkbox(&mut self.drive_extended_physics, "Use extended physics");
                 ui.add_space(12.0);
@@ -2427,6 +2495,7 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_use_custom_data", self.drive_use_custom_data.to_string());
         storage.set_string("gc.drive_extended_physics", self.drive_extended_physics.to_string());
         storage.set_string("gc.drive_start_from", self.drive_start_from.clone());
+        storage.set_string("gc.drive_controls_preset", self.drive_controls_preset.clone());
         if let Ok(value) = serde_json::to_string(&self.drive_presets) { storage.set_string("gc.drive_presets", value); }
         storage.set_string("gc.selected_drive_preset", self.selected_drive_preset.map(|index| index.to_string()).unwrap_or_default());
         storage.set_string("gc.show_advanced", self.show_advanced.to_string());
