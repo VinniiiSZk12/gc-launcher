@@ -70,7 +70,7 @@ fn number(value: f32, min: f32, max: f32) -> String {
 
 pub fn render_assists_ini(config: &SessionConfig) -> String {
     format!(
-        "[ASSISTS]\\nIDEAL_LINE=0\\nAUTO_BLIP=0\\nSTABILITY_CONTROL=0\\nAUTO_BRAKE=0\\nAUTO_SHIFTER=0\\nABS={}\\nTRACTION_CONTROL={}\\nAUTO_CLUTCH={}\\nVISUALDAMAGE={}\\nDAMAGE={}\\nFUEL_RATE={}\\nTYRE_WEAR={}\\nTYRE_BLANKETS={}\\nSLIPSTREAM=1\\n",
+        "[ASSISTS]\nIDEAL_LINE=0\nAUTO_BLIP=0\nSTABILITY_CONTROL=0\nAUTO_BRAKE=0\nAUTO_SHIFTER=0\nABS={}\nTRACTION_CONTROL={}\nAUTO_CLUTCH={}\nVISUALDAMAGE={}\nDAMAGE={}\nFUEL_RATE={}\nTYRE_WEAR={}\nTYRE_BLANKETS={}\nSLIPSTREAM=1\n",
         if config.abs { 2 } else { 0 },
         if config.traction_control { 2 } else { 0 },
         u8::from(config.auto_clutch),
@@ -233,57 +233,70 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
 
 
 #[derive(Clone, Debug)]
-pub struct RaceIniRestore {
+struct ConfigFileRestore {
     target: std::path::PathBuf,
     backup: std::path::PathBuf,
     generated_marker: std::path::PathBuf,
 }
 
-impl RaceIniRestore {
-    pub fn restore(self) -> Result<(), String> {
+impl ConfigFileRestore {
+    fn restore(self) -> Result<(), String> {
         use std::fs;
         if self.backup.is_file() {
             if self.target.exists() {
-                fs::remove_file(&self.target).map_err(|error| format!("Não foi possível substituir race.ini: {error}"))?;
+                fs::remove_file(&self.target).map_err(|error| format!("Não foi possível substituir {}: {error}", self.target.display()))?;
             }
             fs::rename(&self.backup, &self.target)
-                .map_err(|error| format!("Não foi possível restaurar o race.ini original: {error}"))?;
-        } else if self.generated_marker.is_file() {
-            if self.target.exists() {
-                fs::remove_file(&self.target).map_err(|error| format!("Não foi possível remover race.ini: {error}"))?;
-            }
+                .map_err(|error| format!("Não foi possível restaurar {}: {error}", self.target.display()))?;
+        } else if self.generated_marker.is_file() && self.target.exists() {
+            fs::remove_file(&self.target)
+                .map_err(|error| format!("Não foi possível remover {}: {error}", self.target.display()))?;
         }
         let _ = fs::remove_file(self.generated_marker);
         Ok(())
     }
 }
 
-pub fn write_race_ini_for_profile(profile: &std::path::Path, config: &SessionConfig) -> Result<(std::path::PathBuf, RaceIniRestore), String> {
+#[derive(Clone, Debug)]
+pub struct RaceIniRestore {
+    race: ConfigFileRestore,
+    assists: ConfigFileRestore,
+}
+
+impl RaceIniRestore {
+    pub fn restore(self) -> Result<(), String> {
+        let race_result = self.race.restore();
+        let assists_result = self.assists.restore();
+        match (race_result, assists_result) {
+            (Ok(()), Ok(())) => Ok(()),
+            (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+            (Err(race_error), Err(assists_error)) => Err(format!("{race_error}; {assists_error}")),
+        }
+    }
+}
+
+fn write_config_file(directory: &std::path::Path, filename: &str, content: &str) -> Result<ConfigFileRestore, String> {
     use std::fs;
-    let content = render_race_ini(config)?;
-    let directory = profile.join("Documents").join("Assetto Corsa").join("cfg");
-    fs::create_dir_all(&directory)
-        .map_err(|error| format!("Não foi possível criar a pasta de configurações do Assetto Corsa: {error}"))?;
-    let target = directory.join("race.ini");
-    let backup = directory.join("race.ini.gc-backup");
-    let generated_marker = directory.join("race.ini.gc-generated");
-    let temporary = directory.join("race.ini.gc-tmp");
+    let target = directory.join(filename);
+    let backup = directory.join(format!("{filename}.gc-backup"));
+    let generated_marker = directory.join(format!("{filename}.gc-generated"));
+    let temporary = directory.join(format!("{filename}.gc-tmp"));
 
     if target.is_file() && !backup.exists() {
         fs::copy(&target, &backup)
-            .map_err(|error| format!("Não foi possível preservar o race.ini existente: {error}"))?;
+            .map_err(|error| format!("Não foi possível preservar {}: {error}", target.display()))?;
         let _ = fs::remove_file(&generated_marker);
-    } else if !target.exists() && !backup.exists() {
-        fs::write(&generated_marker, b"GC Launcher created race.ini")
-            .map_err(|error| format!("Não foi possível registrar a criação de race.ini: {error}"))?;
+    } else if !target.exists() && !backup.exists() && !generated_marker.exists() {
+        fs::write(&generated_marker, b"GC Launcher generated this configuration")
+            .map_err(|error| format!("Não foi possível registrar {}: {error}", target.display()))?;
     }
 
     fs::write(&temporary, content.as_bytes())
-        .map_err(|error| format!("Não foi possível gravar a configuração temporária: {error}"))?;
+        .map_err(|error| format!("Não foi possível gravar {} temporariamente: {error}", target.display()))?;
     if target.exists() {
         fs::remove_file(&target).map_err(|error| {
             let _ = fs::remove_file(&temporary);
-            format!("Não foi possível substituir race.ini: {error}")
+            format!("Não foi possível substituir {}: {error}", target.display())
         })?;
     }
     if let Err(error) = fs::rename(&temporary, &target) {
@@ -291,23 +304,54 @@ pub fn write_race_ini_for_profile(profile: &std::path::Path, config: &SessionCon
         if backup.is_file() {
             let _ = fs::copy(&backup, &target);
         }
-        return Err(format!("Não foi possível finalizar race.ini: {error}"));
+        return Err(format!("Não foi possível finalizar {}: {error}", target.display()));
     }
 
-    Ok((target.clone(), RaceIniRestore { target, backup, generated_marker }))
+    Ok(ConfigFileRestore { target, backup, generated_marker })
+}
+
+pub fn write_race_ini_for_profile(profile: &std::path::Path, config: &SessionConfig) -> Result<(std::path::PathBuf, RaceIniRestore), String> {
+    use std::fs;
+    let race_content = render_race_ini(config)?;
+    let assists_content = render_assists_ini(config);
+    let directory = profile.join("Documents").join("Assetto Corsa").join("cfg");
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("Não foi possível criar a pasta de configurações do Assetto Corsa: {error}"))?;
+
+    let race_restore = write_config_file(&directory, "race.ini", &race_content)?;
+    let race_path = race_restore.target.clone();
+    let assists_restore = match write_config_file(&directory, "assists.ini", &assists_content) {
+        Ok(restore) => restore,
+        Err(error) => {
+            let _ = race_restore.restore();
+            return Err(error);
+        }
+    };
+
+    Ok((race_path, RaceIniRestore { race: race_restore, assists: assists_restore }))
 }
 
 pub fn race_ini_restore_available(profile: &std::path::Path) -> bool {
     let directory = profile.join("Documents").join("Assetto Corsa").join("cfg");
-    directory.join("race.ini.gc-backup").is_file() || directory.join("race.ini.gc-generated").is_file()
+    ["race.ini", "assists.ini"].iter().any(|name| {
+        directory.join(format!("{name}.gc-backup")).is_file()
+            || directory.join(format!("{name}.gc-generated")).is_file()
+    })
 }
 
 pub fn restore_race_ini_for_profile(profile: &std::path::Path) -> Result<(), String> {
     let directory = profile.join("Documents").join("Assetto Corsa").join("cfg");
     RaceIniRestore {
-        target: directory.join("race.ini"),
-        backup: directory.join("race.ini.gc-backup"),
-        generated_marker: directory.join("race.ini.gc-generated"),
+        race: ConfigFileRestore {
+            target: directory.join("race.ini"),
+            backup: directory.join("race.ini.gc-backup"),
+            generated_marker: directory.join("race.ini.gc-generated"),
+        },
+        assists: ConfigFileRestore {
+            target: directory.join("assists.ini"),
+            backup: directory.join("assists.ini.gc-backup"),
+            generated_marker: directory.join("assists.ini.gc-generated"),
+        },
     }.restore()
 }
 
@@ -417,9 +461,11 @@ mod tests {
         let generated = fs::read_to_string(&path).unwrap();
         assert!(generated.contains("TRACK=ks_barcelona"));
         assert!(cfg.join("race.ini.gc-backup").is_file());
+        assert!(cfg.join("assists.ini").is_file());
 
         restore.restore().unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "ORIGINAL_CONFIG=1");
+        assert!(!cfg.join("assists.ini").exists());
         let _ = fs::remove_dir_all(profile);
     }
 
