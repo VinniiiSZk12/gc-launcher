@@ -1259,12 +1259,13 @@ impl GcLauncherApp {
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
+        let selected_track_for_setups = self.selected_track.clone();
         let mut setup_car_ids = self.drive_opponents_grid.iter()
             .map(|opponent| opponent.car_id.clone()).collect::<HashSet<_>>();
         setup_car_ids.insert(self.selected_car.clone());
         let mut opponent_setup_options = HashMap::new();
         for car_id in setup_car_ids {
-            let setups = self.cached_setups_for_car(&car_id, &self.selected_track);
+            let setups = self.cached_setups_for_car(&car_id, &selected_track_for_setups);
             opponent_setup_options.insert(car_id, setups);
         }
         let track_options = self.tracks_cache.clone();
@@ -1275,7 +1276,7 @@ impl GcLauncherApp {
         let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_track.clone());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         let selected_setup_car = self.selected_car.clone();
-        let setup_options = self.cached_setups_for_car(&selected_setup_car, &self.selected_track);
+        let setup_options = self.cached_setups_for_car(&selected_setup_car, &selected_track_for_setups);
         if !self.drive_setup.is_empty() && !setup_options.contains(&self.drive_setup) {
             self.drive_setup.clear();
         }
