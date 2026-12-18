@@ -1274,7 +1274,7 @@ impl GcLauncherApp {
                         ui.add_space(7.0);
                         ui.label(RichText::new("TRACK STATE").size(9.0).strong().color(MUTED));
                         egui::ComboBox::from_id_source("qd_track_state").selected_text(&self.drive_track_state).width(ui.available_width()).show_ui(ui, |ui| {
-                            for value in ["Green", "Fast", "Optimum", "Dusty", "Old"] { ui.selectable_value(&mut self.drive_track_state, value.to_owned(), value); }
+                            for value in ["Green", "Fast", "Optimum", "Dusty", "Old", "Slow"] { ui.selectable_value(&mut self.drive_track_state, value.to_owned(), value); }
                         });
                     });
                     columns[1].vertical(|ui| {
