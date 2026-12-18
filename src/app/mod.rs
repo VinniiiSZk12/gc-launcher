@@ -16,6 +16,36 @@ const GREEN: Color32 = Color32::from_rgb(91, 183, 127);
 enum Page { Home, Drive, Cars, Tracks, Content, Weather, Showrooms, Apps, Downloads, Settings, About }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPage { General, Assetto, Controls, Video, Audio, Csp, Content, Developer }
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct QuickDrivePreset {
+    name: String,
+    session: usize,
+    time: f32,
+    temperature: f32,
+    wind_speed: f32,
+    wind_direction: f32,
+    ballast: f32,
+    restrictor: f32,
+    opponents: f32,
+    position: f32,
+    aggression: f32,
+    density: f32,
+    weather: String,
+    track_state: String,
+    start_from: String,
+    penalties: bool,
+    abs: bool,
+    traction_control: bool,
+    auto_clutch: bool,
+    fuel: bool,
+    tyre_wear: bool,
+    damage: bool,
+    tyre_blankets: bool,
+    specific_controls: bool,
+    custom_data: bool,
+    extended_physics: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
@@ -32,6 +62,7 @@ pub struct GcLauncherApp {
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
+    drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
 }
 
@@ -48,6 +79,7 @@ impl GcLauncherApp {
         )).unwrap_or_default();
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(7);
+        let drive_presets = saved_value("gc.drive_presets").and_then(|value| serde_json::from_str::<Vec<QuickDrivePreset>>(&value).ok()).unwrap_or_default();
         let saved_f32 = |key: &str, default: f32| saved_value(key).and_then(|value| value.parse::<f32>().ok()).unwrap_or(default);
         let saved_bool = |key: &str, default: bool| saved_value(key).and_then(|value| value.parse::<bool>().ok()).unwrap_or(default);
         Self {
@@ -76,6 +108,7 @@ impl GcLauncherApp {
             drive_use_custom_data: saved_bool("gc.drive_use_custom_data", true),
             drive_extended_physics: saved_bool("gc.drive_extended_physics", false),
             drive_start_from: saved_value("gc.drive_start_from").unwrap_or_else(|| "Pits".into()),
+            drive_presets, selected_drive_preset: None,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(),
         }
     }
@@ -647,6 +680,49 @@ impl GcLauncherApp {
         ui.label(RichText::new(format!("{:.0}°", *direction)).size(10.0).color(TEXT));
     }
 
+    fn snapshot_drive_preset(&self, name: String) -> QuickDrivePreset {
+        QuickDrivePreset {
+            name, session: self.session, time: self.drive_time, temperature: self.drive_temperature,
+            wind_speed: self.drive_wind_speed, wind_direction: self.drive_wind_direction,
+            ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
+            position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
+            weather: self.drive_weather.clone(), track_state: self.drive_track_state.clone(),
+            start_from: self.drive_start_from.clone(), penalties: self.drive_penalties,
+            abs: self.enable_abs, traction_control: self.enable_tc, auto_clutch: self.auto_clutch,
+            fuel: self.fuel, tyre_wear: self.tyre_wear, damage: self.damage,
+            tyre_blankets: self.drive_tyre_blankets, specific_controls: self.drive_specific_controls,
+            custom_data: self.drive_use_custom_data, extended_physics: self.drive_extended_physics,
+        }
+    }
+
+    fn apply_drive_preset(&mut self, preset: &QuickDrivePreset) {
+        self.session = preset.session.min(7);
+        self.drive_time = preset.time.clamp(0.0, 24.0);
+        self.drive_temperature = preset.temperature.clamp(0.0, 40.0);
+        self.drive_wind_speed = preset.wind_speed.clamp(0.0, 30.0);
+        self.drive_wind_direction = preset.wind_direction.rem_euclid(360.0);
+        self.drive_ballast = preset.ballast.clamp(0.0, 200.0);
+        self.drive_restrictor = preset.restrictor.clamp(0.0, 100.0);
+        self.drive_opponents = preset.opponents.clamp(1.0, 29.0);
+        self.drive_position = preset.position.clamp(1.0, 30.0);
+        self.drive_aggression = preset.aggression.clamp(0.0, 100.0);
+        self.drive_density = preset.density.clamp(0.0, 100.0);
+        self.drive_weather = preset.weather.clone();
+        self.drive_track_state = preset.track_state.clone();
+        self.drive_start_from = preset.start_from.clone();
+        self.drive_penalties = preset.penalties;
+        self.enable_abs = preset.abs;
+        self.enable_tc = preset.traction_control;
+        self.auto_clutch = preset.auto_clutch;
+        self.fuel = preset.fuel;
+        self.tyre_wear = preset.tyre_wear;
+        self.damage = preset.damage;
+        self.drive_tyre_blankets = preset.tyre_blankets;
+        self.drive_specific_controls = preset.specific_controls;
+        self.drive_use_custom_data = preset.custom_data;
+        self.drive_extended_physics = preset.extended_physics;
+    }
+
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
         let track_options = self.tracks_cache.clone();
@@ -872,14 +948,36 @@ impl GcLauncherApp {
         ui.add_space(12.0);
         ui.separator();
         ui.add_space(8.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if ui.add_sized([104.0, 31.0], egui::Button::new(RichText::new("▶  GO").strong()).fill(ACCENT)).clicked() {
-                self.status_message = "A criação da sessão ainda não está conectada ao Assetto Corsa.".into();
+        ui.horizontal(|ui| {
+            let preset_names = self.drive_presets.iter().enumerate().map(|(index, preset)| (index, preset.name.clone())).collect::<Vec<_>>();
+            let selected_name = self.selected_drive_preset.and_then(|index| self.drive_presets.get(index)).map(|preset| preset.name.as_str()).unwrap_or("Custom");
+            let mut selected = self.selected_drive_preset;
+            egui::ComboBox::from_id_source("qd_presets")
+                .width(210.0)
+                .selected_text(selected_name)
+                .show_ui(ui, |ui| {
+                    for (index, name) in &preset_names {
+                        ui.selectable_value(&mut selected, Some(*index), name);
+                    }
+                });
+            if selected != self.selected_drive_preset {
+                self.selected_drive_preset = selected;
+                if let Some(preset) = selected.and_then(|index| self.drive_presets.get(index)).cloned() {
+                    self.apply_drive_preset(&preset);
+                }
+            }
+            if ui.button("Save preset").clicked() {
+                let index = self.drive_presets.len();
+                let preset = self.snapshot_drive_preset(format!("Preset {}", index + 1));
+                self.drive_presets.push(preset);
+                self.selected_drive_preset = Some(index);
             }
             let _ = ui.button("Share");
-            let _ = ui.button("Save preset");
-            ui.add_space(6.0);
-            ui.label(RichText::new("QUICK DRIVE PRESET").size(9.0).strong().color(MUTED));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.add_sized([104.0, 31.0], egui::Button::new(RichText::new("▶  GO").strong()).fill(ACCENT)).clicked() {
+                    self.status_message = "A criação da sessão ainda não está conectada ao Assetto Corsa.".into();
+                }
+            });
         });
     }
 
@@ -1491,6 +1589,7 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_use_custom_data", self.drive_use_custom_data.to_string());
         storage.set_string("gc.drive_extended_physics", self.drive_extended_physics.to_string());
         storage.set_string("gc.drive_start_from", self.drive_start_from.clone());
+        if let Ok(value) = serde_json::to_string(&self.drive_presets) { storage.set_string("gc.drive_presets", value); }
         storage.set_string("gc.show_advanced", self.show_advanced.to_string());
         storage.set_string("gc.enable_abs", self.enable_abs.to_string());
         storage.set_string("gc.enable_tc", self.enable_tc.to_string());
