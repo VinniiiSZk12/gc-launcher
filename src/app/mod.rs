@@ -38,13 +38,25 @@ fn default_weather_options() -> Vec<String> {
 }
 
 fn scan_weather_options(root: &std::path::Path) -> Vec<String> {
-    let directory = root.join("content").join("weather");
-    let mut options = std::fs::read_dir(directory).ok().into_iter().flatten()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| !name.is_empty() && !name.chars().any(|ch| matches!(ch, '/' | '\\' | '[' | ']' | '=')))
-        .collect::<Vec<_>>();
+    let directories = [
+        root.join("content").join("weather"),
+        root.join("extension").join("weather"),
+    ];
+    let mut options = Vec::new();
+    for directory in directories {
+        for entry in std::fs::read_dir(directory).ok().into_iter().flatten().filter_map(Result::ok) {
+            if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                continue;
+            }
+            let Ok(name) = entry.file_name().into_string() else { continue; };
+            if name.is_empty() || name.chars().any(|ch| matches!(ch, '/' | '\\' | '[' | ']' | '=')) {
+                continue;
+            }
+            if !options.iter().any(|value: &String| value.eq_ignore_ascii_case(&name)) {
+                options.push(name);
+            }
+        }
+    }
     options.sort_by_key(|name| name.to_ascii_lowercase());
     for standard in default_weather_options() {
         if !options.iter().any(|value| value.eq_ignore_ascii_case(&standard)) {
