@@ -77,7 +77,7 @@ pub struct GcLauncherApp {
     drive_laps: u32, drive_session_duration: f32, drive_ai_level: f32,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
-    drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>,
+    drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
 }
 
@@ -128,6 +128,7 @@ impl GcLauncherApp {
             drive_start_from: saved_value("gc.drive_start_from").unwrap_or_else(|| "Pits".into()),
             drive_presets,
             selected_drive_preset: saved_value("gc.selected_drive_preset").and_then(|value| value.parse::<usize>().ok()),
+            drive_preset_name: String::new(),
             preview_textures: HashMap::new(), preview_failures: HashSet::new(),
         }
     }
@@ -1011,15 +1012,30 @@ impl GcLauncherApp {
             if selected != self.selected_drive_preset {
                 self.selected_drive_preset = selected;
                 if let Some(preset) = selected.and_then(|index| self.drive_presets.get(index)).cloned() {
+                    self.drive_preset_name = preset.name.clone();
                     self.apply_drive_preset(&preset);
+                } else {
+                    self.drive_preset_name.clear();
                 }
             }
+            ui.add_sized([150.0, 26.0], egui::TextEdit::singleline(&mut self.drive_preset_name).hint_text("Preset name"));
             if ui.button("Save preset").on_hover_text("Salvar a configuração atual como um novo preset").clicked() {
                 let index = self.drive_presets.len();
-                let preset = self.snapshot_drive_preset(format!("Preset {}", index + 1));
+                let entered_name = self.drive_preset_name.trim().to_owned();
+                let name = if entered_name.is_empty() { format!("Preset {}", index + 1) } else { entered_name };
+                let preset = self.snapshot_drive_preset(name.clone());
                 self.drive_presets.push(preset);
                 self.selected_drive_preset = Some(index);
-                self.status_message = format!("Preset {} salvo.", index + 1);
+                self.drive_preset_name = name.clone();
+                self.status_message = format!("Preset \"{}\" salvo.", name);
+            }
+            if ui.add_enabled(self.selected_drive_preset.is_some() && !self.drive_preset_name.trim().is_empty(), egui::Button::new("Rename")).clicked() {
+                if let Some(index) = self.selected_drive_preset {
+                    if let Some(preset) = self.drive_presets.get_mut(index) {
+                        preset.name = self.drive_preset_name.trim().to_owned();
+                        self.status_message = format!("Preset renomeado para \"{}\".", preset.name);
+                    }
+                }
             }
             if ui.add_enabled(self.selected_drive_preset.is_some(), egui::Button::new("Delete preset")).clicked() {
                 if let Some(index) = self.selected_drive_preset {
