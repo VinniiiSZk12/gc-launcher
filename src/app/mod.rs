@@ -999,6 +999,13 @@ impl GcLauncherApp {
             ghost_car: self.drive_ghost_car,
             record_ghost: self.drive_ghost_car && !self.drive_do_not_record_ghost,
             ghost_advantage: self.drive_ghost_advantage,
+            abs: self.enable_abs,
+            traction_control: self.enable_tc,
+            auto_clutch: self.auto_clutch,
+            fuel: self.fuel,
+            tyre_wear: self.tyre_wear,
+            damage: self.damage,
+            tyre_blankets: self.drive_tyre_blankets,
             opponents,
         })
     }

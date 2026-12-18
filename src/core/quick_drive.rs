@@ -42,6 +42,13 @@ pub struct SessionConfig {
     pub ghost_car: bool,
     pub record_ghost: bool,
     pub ghost_advantage: f32,
+    pub abs: bool,
+    pub traction_control: bool,
+    pub auto_clutch: bool,
+    pub fuel: bool,
+    pub tyre_wear: bool,
+    pub damage: bool,
+    pub tyre_blankets: bool,
     pub opponents: Vec<Opponent>,
 }
 
@@ -59,6 +66,20 @@ fn text_value(value: &str, max: usize) -> String {
 
 fn number(value: f32, min: f32, max: f32) -> String {
     if value.is_finite() { format!("{:.2}", value.clamp(min, max)) } else { format!("{:.2}", min) }
+}
+
+pub fn render_assists_ini(config: &SessionConfig) -> String {
+    format!(
+        "[ASSISTS]\\nIDEAL_LINE=0\\nAUTO_BLIP=0\\nSTABILITY_CONTROL=0\\nAUTO_BRAKE=0\\nAUTO_SHIFTER=0\\nABS={}\\nTRACTION_CONTROL={}\\nAUTO_CLUTCH={}\\nVISUALDAMAGE={}\\nDAMAGE={}\\nFUEL_RATE={}\\nTYRE_WEAR={}\\nTYRE_BLANKETS={}\\nSLIPSTREAM=1\\n",
+        if config.abs { 2 } else { 0 },
+        if config.traction_control { 2 } else { 0 },
+        u8::from(config.auto_clutch),
+        u8::from(config.damage),
+        if config.damage { 1 } else { 0 },
+        if config.fuel { 1 } else { 0 },
+        if config.tyre_wear { 1 } else { 0 },
+        u8::from(config.tyre_blankets)
+    )
 }
 
 fn weather_id(value: &str) -> &'static str {
@@ -331,6 +352,8 @@ mod tests {
             ambient_temperature: 22.0, wind_speed: 4.0, wind_direction: 180.0,
             weather: "Clear".into(), track_state: "Optimum".into(),
             ghost_car: false, record_ghost: false, ghost_advantage: 0.5,
+            abs: true, traction_control: false, auto_clutch: true,
+            fuel: true, tyre_wear: true, damage: true, tyre_blankets: false,
             opponents: vec![Opponent {
                 car_id: "ks_mercedes_amg_gt3".into(), skin_id: "black".into(),
                 driver_name: "Driver 1".into(), nationality: "DEU".into(),
@@ -351,6 +374,12 @@ mod tests {
         assert!(ini.contains("MODEL=ks_mercedes_amg_gt3"));
         assert!(ini.contains("STARTING_POSITION=2"));
         assert!(ini.contains("SUN_ANGLE=16.00"));
+        let assists = render_assists_ini(&base_config());
+        assert!(assists.contains("ABS=2"));
+        assert!(assists.contains("TRACTION_CONTROL=0"));
+        assert!(assists.contains("AUTO_CLUTCH=1"));
+        assert!(assists.contains("FUEL_RATE=1"));
+        assert!(assists.contains("TYRE_WEAR=1"));
     }
 
     #[test]
