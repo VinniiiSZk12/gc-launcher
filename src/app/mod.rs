@@ -564,7 +564,7 @@ impl GcLauncherApp {
             if !self.preview_textures.contains_key(path) && !self.preview_failures.contains(path) {
                 let decoded = image::ImageReader::open(path).ok().and_then(|reader| reader.decode().ok());
                 if let Some(image) = decoded {
-                    let image = image.to_rgba8();
+                    let image = image.thumbnail(640, 360).to_rgba8();
                     let dimensions = [image.width() as usize, image.height() as usize];
                     let color_image = egui::ColorImage::from_rgba_unmultiplied(dimensions, image.as_raw());
                     let texture = ui.ctx().load_texture(path.to_string_lossy(), color_image, egui::TextureOptions::LINEAR);
@@ -598,6 +598,17 @@ impl GcLauncherApp {
         ].into_iter().find(|candidate| candidate.is_file())
     }
 
+    fn track_layout_preview_path(track_path: &std::path::Path, layout: &str) -> Option<PathBuf> {
+        if layout.is_empty() { return None; }
+        let layout_path = track_path.join(layout);
+        [
+            layout_path.join("ui").join("preview.png"),
+            layout_path.join("ui").join("preview.jpg"),
+            layout_path.join("preview.png"),
+            layout_path.join("preview.jpg"),
+        ].into_iter().find(|candidate| candidate.is_file())
+    }
+
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
         let track_options = self.tracks_cache.clone();
@@ -607,7 +618,6 @@ impl GcLauncherApp {
         let car_preview = selected_car_entry.and_then(|entry| {
             Self::skin_preview_path(&entry.path, &self.selected_skin).or_else(|| entry.preview_path.clone())
         });
-        let track_preview = selected_track_entry.and_then(|entry| entry.preview_path.clone());
         let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_track.clone());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         let track_layouts = selected_track_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
@@ -619,6 +629,9 @@ impl GcLauncherApp {
         if !track_layouts.contains(&self.selected_layout) {
             self.selected_layout = track_layouts.first().cloned().unwrap_or_default();
         }
+        let track_preview = selected_track_entry.and_then(|entry| {
+            Self::track_layout_preview_path(&entry.path, &self.selected_layout).or_else(|| entry.preview_path.clone())
+        });
 
         // CM Quick Drive is organized as a compact selector/conditions strip,
         // a narrow information-and-assists column, a session-mode frame and a bottom action row.
