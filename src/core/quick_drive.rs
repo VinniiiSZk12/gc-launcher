@@ -124,7 +124,7 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     let sun_angle = 16.0 * (seconds - 46800.0) / 3600.0;
     let ambient = if config.ambient_temperature.is_finite() { config.ambient_temperature.clamp(0.0, 40.0) } else { 22.0 };
     let road = road_temperature(seconds, ambient).clamp(ambient, 60.0);
-    let opponents = if matches!(config.session, 2 | 4 | 8) { &config.opponents[..] } else { &[] };
+    let opponents = if matches!(config.session, 2 | 4 | 6 | 8) { &config.opponents[..] } else { &[] };
     let mut output = String::new();
 
     writeln!(output, "[HEADER]\nVERSION=2").unwrap();
