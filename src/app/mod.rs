@@ -951,6 +951,10 @@ impl GcLauncherApp {
             }
         }
 
+        if matches!(self.session, 2 | 8) && opponents.is_empty() {
+            return Err("Adicione pelo menos um adversário ao grid da corrida.".into());
+        }
+
         if self.session == 6 {
             opponents.push(RaceOpponent {
                 car_id: car.id.clone(),
