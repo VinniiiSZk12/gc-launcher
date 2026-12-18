@@ -8,6 +8,7 @@ pub struct AcInstallation {
     pub car_count: usize,
     pub track_count: usize,
     pub has_csp: bool,
+    pub csp_version: Option<String>,
 }
 
 fn looks_like_ac_root(path: &Path) -> Option<AcInstallation> {
@@ -33,6 +34,22 @@ fn looks_like_ac_root(path: &Path) -> Option<AcInstallation> {
         track_count: tracks.len(),
         has_csp: path.join("dwrite.dll").is_file()
             || path.join("extension").join("config").is_dir(),
+        csp_version: read_csp_version(path),
+    })
+}
+
+fn read_csp_version(root: &Path) -> Option<String> {
+    let manifest = root.join("extension").join("config").join("data_manifest.ini");
+    let contents = std::fs::read_to_string(manifest).ok()?;
+    contents.lines().find_map(|line| {
+        let (key, value) = line.split_once('=')?;
+        if key.trim().eq_ignore_ascii_case("SHADERS_PATCH") {
+            let version = value.trim();
+            if !version.is_empty() {
+                return Some(version.to_owned());
+            }
+        }
+        None
     })
 }
 

@@ -192,6 +192,7 @@ impl GcLauncherApp {
                     info_row(ui, "Diretório", &ac.root.display().to_string());
                     info_row(ui, "Executável", &ac.executable.file_name().unwrap_or_default().to_string_lossy());
                     info_row(ui, "Custom Shaders Patch", if ac.has_csp { "Detectado" } else { "Não detectado" });
+                    info_row(ui, "Versão do CSP", ac.csp_version.as_deref().unwrap_or("Não identificada"));
                     ui.add_space(5.0);
                     ui.label(RichText::new("A leitura detalhada de metadados e integridade será adicionada ao scanner.").size(10.0).color(MUTED));
                 } else {
@@ -854,6 +855,7 @@ impl GcLauncherApp {
                                 ui.add_space(10.0);
                                 ui.separator();
                                 info_row(ui, "Estado da extensão", if detected { "Instalada" } else { "Não detectada" });
+                                info_row(ui, "Versão", self.installation.as_ref().and_then(|ac| ac.csp_version.as_deref()).unwrap_or("Não identificada"));
                                 info_row(ui, "Manifesto", "extension/config/data_manifest.ini");
                                 info_row(ui, "Preferências", "Documents/Assetto Corsa/cfg/extension");
                             });
