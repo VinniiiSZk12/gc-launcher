@@ -836,6 +836,15 @@ mod tests {
     }
 
     #[test]
+    fn safe_content_ids_reject_path_components_and_separators() {
+        assert_eq!(safe_content_id("ks_ferrari_sf15t"), "ks_ferrari_sf15t");
+        assert!(safe_content_id("../outside").is_empty());
+        assert!(safe_content_id("..").is_empty());
+        assert!(safe_content_id(".").is_empty());
+        assert!(safe_content_id("folder/car").is_empty());
+    }
+
+    #[test]
     fn race_ini_contains_player_grid_and_race_rules() {
         let ini = render_race_ini(&base_config()).unwrap();
         assert!(ini.contains("CARS=2"));
