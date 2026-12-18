@@ -1542,7 +1542,31 @@ impl GcLauncherApp {
                         });
                     });
                     columns[1].vertical(|ui| {
-                        ui.label(RichText::new("WEATHER").size(9.0).strong().color(MUTED));
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("WEATHER").size(9.0).strong().color(MUTED));
+                            if ui.small_button("Ideal").on_hover_text("Apply clear weather, optimum grip, mild temperature and no wind").clicked() {
+                                self.drive_random_weather = false;
+                                self.drive_weather = "3_clear".into();
+                                self.drive_random_temperature = false;
+                                self.drive_temperature = 22.0;
+                                self.drive_custom_road_temperature = false;
+                                self.drive_road_temperature = 31.0;
+                                self.drive_random_wind_speed = false;
+                                self.drive_wind_speed = 0.0;
+                                self.drive_wind_speed_min = 0.0;
+                                self.drive_wind_speed_max = 0.0;
+                                self.drive_wind_direction = 0.0;
+                                self.drive_random_time = false;
+                                self.drive_time = 14.0;
+                                self.drive_time_multiplier = 1.0;
+                                self.drive_track_state = "Optimum".into();
+                                let (_, start, transfer, randomness, lap_gain) = quick_drive::track_properties("Optimum");
+                                self.drive_track_session_start = start as f32;
+                                self.drive_track_session_transfer = transfer as f32;
+                                self.drive_track_randomness = randomness as f32;
+                                self.drive_track_lap_gain = lap_gain as f32;
+                            }
+                        });
                         ui.horizontal(|ui| {
                             ui.add_enabled_ui(!self.drive_random_weather, |ui| {
                                 egui::ComboBox::from_id_source("qd_weather")
