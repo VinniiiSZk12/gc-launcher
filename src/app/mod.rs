@@ -19,6 +19,7 @@ enum SettingsPage { General, Assetto, Controls, Video, Audio, Csp, Content, Deve
 fn default_race_laps() -> u32 { 5 }
 fn default_session_duration() -> f32 { 20.0 }
 fn default_ai_level() -> f32 { 90.0 }
+fn default_ghost_advantage() -> f32 { 0.5 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct QuickDrivePreset {
@@ -34,6 +35,12 @@ struct QuickDrivePreset {
     session_duration: f32,
     #[serde(default = "default_ai_level")]
     ai_level: f32,
+    #[serde(default)]
+    ghost_car: bool,
+    #[serde(default)]
+    do_not_record_ghost: bool,
+    #[serde(default = "default_ghost_advantage")]
+    ghost_advantage: f32,
     time: f32,
     temperature: f32,
     wind_speed: f32,
@@ -75,6 +82,7 @@ pub struct GcLauncherApp {
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
     drive_laps: u32, drive_session_duration: f32, drive_ai_level: f32,
+    drive_ghost_car: bool, drive_do_not_record_ghost: bool, drive_ghost_advantage: f32,
     drive_penalties: bool, drive_specific_controls: bool, drive_tyre_blankets: bool,
     drive_use_custom_data: bool, drive_extended_physics: bool, drive_start_from: String,
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
@@ -126,6 +134,9 @@ impl GcLauncherApp {
             drive_laps: saved_value("gc.drive_laps").and_then(|value| value.parse::<u32>().ok()).unwrap_or(5).clamp(1, 100),
             drive_session_duration: saved_f32("gc.drive_session_duration", 20.0).clamp(1.0, 180.0),
             drive_ai_level: saved_f32("gc.drive_ai_level", 90.0).clamp(0.0, 100.0),
+            drive_ghost_car: saved_bool("gc.drive_ghost_car", false),
+            drive_do_not_record_ghost: saved_bool("gc.drive_do_not_record_ghost", false),
+            drive_ghost_advantage: saved_f32("gc.drive_ghost_advantage", 0.5).clamp(0.0, 5.0),
             drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "Clear".into()),
             drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
             drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
@@ -715,7 +726,9 @@ impl GcLauncherApp {
             selected_track: self.selected_track.clone(),
             selected_layout: self.selected_layout.clone(),
             session: self.session, laps: self.drive_laps, session_duration: self.drive_session_duration,
-            ai_level: self.drive_ai_level, time: self.drive_time, temperature: self.drive_temperature,
+            ai_level: self.drive_ai_level, ghost_car: self.drive_ghost_car,
+            do_not_record_ghost: self.drive_do_not_record_ghost, ghost_advantage: self.drive_ghost_advantage,
+            time: self.drive_time, temperature: self.drive_temperature,
             wind_speed: self.drive_wind_speed, wind_direction: self.drive_wind_direction,
             ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
             position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
@@ -737,6 +750,9 @@ impl GcLauncherApp {
         self.drive_laps = preset.laps.clamp(1, 100);
         self.drive_session_duration = preset.session_duration.clamp(1.0, 180.0);
         self.drive_ai_level = preset.ai_level.clamp(0.0, 100.0);
+        self.drive_ghost_car = preset.ghost_car;
+        self.drive_do_not_record_ghost = preset.do_not_record_ghost;
+        self.drive_ghost_advantage = preset.ghost_advantage.clamp(0.0, 5.0);
         self.drive_time = preset.time.clamp(0.0, 24.0);
         self.drive_temperature = preset.temperature.clamp(0.0, 40.0);
         self.drive_wind_speed = preset.wind_speed.clamp(0.0, 30.0);
@@ -970,8 +986,13 @@ impl GcLauncherApp {
                                 ui.add(egui::Slider::new(&mut self.drive_ai_level, 0.0..=100.0).show_value(true).suffix("%"));
                             }
                             3 => {
-                                ui.checkbox(&mut self.show_advanced, "Show best lap reference");
-                                ui.label(RichText::new("HOTLAP SESSION").size(10.0).color(MUTED));
+                                ui.checkbox(&mut self.drive_ghost_car, "Ghost car");
+                                ui.add_enabled_ui(self.drive_ghost_car, |ui| {
+                                    ui.checkbox(&mut self.drive_do_not_record_ghost, "Do not record ghost car");
+                                    ui.label(RichText::new("GHOST CAR ADVANTAGE").size(9.0).strong().color(MUTED));
+                                    ui.add(egui::Slider::new(&mut self.drive_ghost_advantage, 0.0..=5.0).show_value(true).suffix(" s"));
+                                });
+                                ui.checkbox(&mut self.drive_penalties, "Penalties");
                             }
                             4 => {
                                 ui.label(RichText::new("TRAFFIC DENSITY").size(9.0).strong().color(MUTED));
@@ -1664,6 +1685,9 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_laps", self.drive_laps.to_string());
         storage.set_string("gc.drive_session_duration", self.drive_session_duration.to_string());
         storage.set_string("gc.drive_ai_level", self.drive_ai_level.to_string());
+        storage.set_string("gc.drive_ghost_car", self.drive_ghost_car.to_string());
+        storage.set_string("gc.drive_do_not_record_ghost", self.drive_do_not_record_ghost.to_string());
+        storage.set_string("gc.drive_ghost_advantage", self.drive_ghost_advantage.to_string());
         storage.set_string("gc.drive_weather", self.drive_weather.clone());
         storage.set_string("gc.drive_track_state", self.drive_track_state.clone());
         storage.set_string("gc.drive_penalties", self.drive_penalties.to_string());
