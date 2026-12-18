@@ -794,7 +794,17 @@ impl GcLauncherApp {
         self.drive_ai_level_min = preset.ai_level_min.clamp(0.0, self.drive_ai_level);
         self.drive_jump_start_penalty = preset.jump_start_penalty.clone();
         self.drive_manual_grid = preset.manual_grid;
-        self.drive_opponents_grid = preset.opponents_grid.clone();
+        self.drive_opponents_grid = preset.opponents_grid.iter().take(29).cloned().map(|mut opponent| {
+            if !self.cars_cache.iter().any(|car| car.id == opponent.car_id) {
+                opponent.car_id = self.selected_car.clone();
+            }
+            opponent.ai_level = opponent.ai_level.clamp(0.0, 100.0);
+            opponent.aggression = opponent.aggression.clamp(0.0, 100.0);
+            opponent.ballast = opponent.ballast.clamp(0.0, 200.0);
+            opponent.restrictor = opponent.restrictor.clamp(0.0, 100.0);
+            opponent.driver_name = opponent.driver_name.chars().take(48).collect();
+            opponent
+        }).collect();
         self.drive_ghost_car = preset.ghost_car;
         self.drive_do_not_record_ghost = preset.do_not_record_ghost;
         self.drive_ghost_advantage = preset.ghost_advantage.clamp(0.0, 5.0);
@@ -1994,7 +2004,7 @@ fn labeled_slider(ui: &mut egui::Ui, label: &str, mut value: f32, range: std::op
 
 #[cfg(test)]
 mod quick_drive_tests {
-    use super::QuickDrivePreset;
+    use super::{QuickDriveOpponent, QuickDrivePreset};
 
     #[test]
     fn legacy_presets_receive_defaults_for_new_race_options() {
@@ -2043,5 +2053,41 @@ mod quick_drive_tests {
         assert!(!preset.ghost_car);
         assert!(!preset.do_not_record_ghost);
         assert_eq!(preset.ghost_advantage, 0.5);
+        assert!(!preset.manual_grid);
+        assert!(preset.opponents_grid.is_empty());
+    }
+    
+    #[test]
+    fn manual_opponent_roster_round_trips_all_driver_settings() {
+        let roster = vec![
+            QuickDriveOpponent {
+                car_id: "ks_ferrari_sf15t".into(),
+                driver_name: "AI Driver 1".into(),
+                ai_level: 96.0,
+                aggression: 72.0,
+                ballast: 15.0,
+                restrictor: 3.0,
+            },
+            QuickDriveOpponent {
+                car_id: "ks_mercedes_amg_gt3".into(),
+                driver_name: "AI Driver 2".into(),
+                ai_level: 88.0,
+                aggression: 54.0,
+                ballast: 0.0,
+                restrictor: 0.0,
+            },
+        ];
+
+        let serialized = serde_json::to_string(&roster).expect("roster should serialize");
+        let restored: Vec<QuickDriveOpponent> =
+            serde_json::from_str(&serialized).expect("roster should deserialize");
+
+        assert_eq!(restored.len(), 2);
+        assert_eq!(restored[0].car_id, "ks_ferrari_sf15t");
+        assert_eq!(restored[0].driver_name, "AI Driver 1");
+        assert_eq!(restored[0].ai_level, 96.0);
+        assert_eq!(restored[0].aggression, 72.0);
+        assert_eq!(restored[0].ballast, 15.0);
+        assert_eq!(restored[0].restrictor, 3.0);
     }
 }
