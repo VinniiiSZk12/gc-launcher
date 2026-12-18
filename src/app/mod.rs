@@ -1311,13 +1311,14 @@ impl eframe::App for GcLauncherApp {
                     ui.separator();
                     let nav = [
                         (Page::Drive, "DRIVE"),
-                        (Page::Cars, "CARS"),
-                        (Page::Tracks, "TRACKS"),
-                        (Page::Content, "CONTENT"),
-                        (Page::Weather, "WEATHER"),
-                        (Page::Showrooms, "SHOWROOMS"),
-                        (Page::Apps, "APPS"),
+                        (Page::Home, "LAP TIMES"),
+                        (Page::Home, "RESULTS"),
+                        (Page::Home, "MEDIA"),
+                        (Page::Cars, "CONTENT"),
                         (Page::Downloads, "DOWNLOADS"),
+                        (Page::Settings, "CM SETTINGS"),
+                        (Page::Settings, "AC SETTINGS"),
+                        (Page::Settings, "CSP SETTINGS"),
                     ];
                     for (page, label) in nav {
                         let selected = self.page == page;
@@ -1349,20 +1350,28 @@ impl eframe::App for GcLauncherApp {
                 ui.horizontal_centered(|ui| {
                     ui.add_space(12.0);
                     let items: &[(&str, Page)] = match self.page {
-                        Page::Drive => &[("Quick Drive", Page::Drive)],
-                        Page::Cars => &[("Carros", Page::Cars), ("Pistas", Page::Tracks)],
-                        Page::Tracks => &[("Pistas", Page::Tracks), ("Carros", Page::Cars)],
-                        Page::Content => &[("Instalados", Page::Content), ("Atualizações", Page::Content), ("Conflitos", Page::Content), ("Histórico", Page::Content)],
+                        Page::Drive => &[("Quick Drive", Page::Drive), ("Career", Page::Drive), ("Championships", Page::Drive)],
+                        Page::Cars | Page::Tracks => &[
+                            ("Cars", Page::Cars), ("Tracks", Page::Tracks), ("Python Apps", Page::Apps),
+                            ("Lua Apps", Page::Apps), ("Showrooms", Page::Showrooms), ("Weather", Page::Weather),
+                            ("Content Manager", Page::Content),
+                        ],
+                        Page::Content => &[("Installed", Page::Content), ("Updates", Page::Content), ("Conflicts", Page::Content), ("History", Page::Content)],
                         Page::Weather => &[("Weather", Page::Weather), ("WeatherFX", Page::Weather), ("RainFX", Page::Weather), ("Pure / Sol", Page::Weather)],
-                        Page::Showrooms => &[("Showrooms", Page::Showrooms), ("Favoritos", Page::Showrooms), ("Recentes", Page::Showrooms)],
-                        Page::Apps => &[("Python Apps", Page::Apps), ("Lua Apps", Page::Apps), ("Ferramentas", Page::Apps)],
-                        Page::Downloads => &[("Downloads", Page::Downloads), ("Concluídos", Page::Downloads), ("Fila", Page::Downloads)],
-                        Page::Settings => &[("CM Settings", Page::Settings), ("AC Settings", Page::Settings)],
-                        _ => &[("Visão geral", Page::Home)],
+                        Page::Showrooms => &[("Showrooms", Page::Showrooms), ("Favorites", Page::Showrooms), ("Recent", Page::Showrooms)],
+                        Page::Apps => &[("Python Apps", Page::Apps), ("Lua Apps", Page::Apps), ("Tools", Page::Apps)],
+                        Page::Downloads => &[("Downloads", Page::Downloads), ("Completed", Page::Downloads), ("Queue", Page::Downloads)],
+                        Page::Settings => &[("General", Page::Settings), ("Appearance", Page::Settings), ("Assetto Corsa", Page::Settings), ("Custom Shaders Patch", Page::Settings)],
+                        _ => &[("Overview", Page::Home)],
                     };
                     for (label, page) in items {
                         if ui.selectable_label(self.page == *page, *label).clicked() {
                             self.page = *page;
+                            if *label == "Cars" { self.page = Page::Cars; }
+                            if *label == "Tracks" { self.page = Page::Tracks; }
+                            if *label == "Python Apps" || *label == "Lua Apps" || *label == "Tools" { self.page = Page::Apps; }
+                            if *label == "Showrooms" || *label == "Favorites" || *label == "Recent" { self.page = Page::Showrooms; }
+                            if *label == "Weather" || *label == "WeatherFX" || *label == "RainFX" || *label == "Pure / Sol" { self.page = Page::Weather; }
                         }
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
