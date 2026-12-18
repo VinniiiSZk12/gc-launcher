@@ -1516,7 +1516,7 @@ impl GcLauncherApp {
                             }
                             _ => {
                                 ui.label(RichText::new("SESSION RULES").size(9.0).strong().color(MUTED));
-                                ui.checkbox(&mut self.show_advanced, "Penalties");
+                                ui.checkbox(&mut self.drive_penalties, "Penalties");
                             }
                         }
                     });
