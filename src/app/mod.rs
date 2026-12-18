@@ -36,6 +36,8 @@ fn default_track_lap_gain() -> Option<f32> { None }
 fn default_wind_speed_min() -> Option<f32> { None }
 fn default_wind_speed_max() -> Option<f32> { None }
 fn default_road_temperature() -> Option<f32> { None }
+fn default_abs_mode() -> Option<u8> { None }
+fn default_traction_control_mode() -> Option<u8> { None }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
 fn controls_preset_label(value: &str) -> String {
@@ -246,6 +248,10 @@ struct QuickDrivePreset {
     penalties: bool,
     abs: bool,
     traction_control: bool,
+    #[serde(default = "default_abs_mode")]
+    abs_mode: Option<u8>,
+    #[serde(default = "default_traction_control_mode")]
+    traction_control_mode: Option<u8>,
     auto_clutch: bool,
     fuel: bool,
     tyre_wear: bool,
@@ -283,7 +289,7 @@ pub struct GcLauncherApp {
     search: String, selected_car: String, selected_skin: String, selected_track: String, selected_layout: String, selected_showroom: String,
     drive_driver_name: String, drive_driver_nationality: String, drive_setup: String,
     session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
-    enable_abs: bool, enable_tc: bool, auto_clutch: bool, fuel: bool, tyre_wear: bool,
+    drive_abs_mode: u8, drive_tc_mode: u8, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     drive_ideal_line: bool, drive_auto_blip: bool, drive_stability_control: f32,
     drive_auto_brake: bool, drive_auto_shifter: bool, drive_slipstream: bool,
     damage: bool, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
@@ -375,7 +381,10 @@ impl GcLauncherApp {
             drive_driver_nationality: saved_value("gc.drive_driver_nationality").unwrap_or_default(),
             drive_setup: saved_value("gc.drive_setup").unwrap_or_default(),
             show_sidebar: true, show_advanced: saved_bool("gc.show_advanced", false),
-            enable_abs: saved_bool("gc.enable_abs", false), enable_tc: saved_bool("gc.enable_tc", false),
+            drive_abs_mode: saved_value("gc.drive_abs_mode").and_then(|value| value.parse::<u8>().ok())
+                .unwrap_or(if saved_bool("gc.enable_abs", false) { 1 } else { 0 }).min(2),
+            drive_tc_mode: saved_value("gc.drive_tc_mode").and_then(|value| value.parse::<u8>().ok())
+                .unwrap_or(if saved_bool("gc.enable_tc", false) { 1 } else { 0 }).min(2),
             auto_clutch: saved_bool("gc.auto_clutch", false), fuel: saved_bool("gc.fuel", true),
             tyre_wear: saved_bool("gc.tyre_wear", true), damage: saved_bool("gc.damage", true),
             drive_ideal_line: saved_bool("gc.drive_ideal_line", false),
@@ -1064,7 +1073,9 @@ impl GcLauncherApp {
             track_randomness: Some(self.drive_track_randomness),
             track_lap_gain: Some(self.drive_track_lap_gain),
             start_from: self.drive_start_from.clone(), penalties: self.drive_penalties,
-            abs: self.enable_abs, traction_control: self.enable_tc, auto_clutch: self.auto_clutch,
+            abs: self.drive_abs_mode != 0, traction_control: self.drive_tc_mode != 0,
+            abs_mode: Some(self.drive_abs_mode), traction_control_mode: Some(self.drive_tc_mode),
+            auto_clutch: self.auto_clutch,
             fuel: self.fuel, tyre_wear: self.tyre_wear, damage: self.damage,
             tyre_blankets: self.drive_tyre_blankets, specific_controls: self.drive_specific_controls,
             custom_data: self.drive_use_custom_data, extended_physics: self.drive_extended_physics,
@@ -1151,8 +1162,8 @@ impl GcLauncherApp {
         self.drive_track_lap_gain = preset.track_lap_gain.unwrap_or(lap_gain_default as f32).clamp(0.0, 1000.0);
         self.drive_start_from = preset.start_from.clone();
         self.drive_penalties = preset.penalties;
-        self.enable_abs = preset.abs;
-        self.enable_tc = preset.traction_control;
+        self.drive_abs_mode = preset.abs_mode.unwrap_or(if preset.abs { 1 } else { 0 }).min(2);
+        self.drive_tc_mode = preset.traction_control_mode.unwrap_or(if preset.traction_control { 1 } else { 0 }).min(2);
         self.auto_clutch = preset.auto_clutch;
         self.fuel = preset.fuel;
         self.tyre_wear = preset.tyre_wear;
@@ -1306,8 +1317,8 @@ impl GcLauncherApp {
             ghost_car: self.drive_ghost_car,
             record_ghost: self.drive_ghost_car && !self.drive_do_not_record_ghost,
             ghost_advantage: self.drive_ghost_advantage,
-            abs: self.enable_abs,
-            traction_control: self.enable_tc,
+            abs: self.drive_abs_mode,
+            traction_control: self.drive_tc_mode,
             auto_clutch: self.auto_clutch,
             fuel: self.fuel,
             tyre_wear: self.tyre_wear,
@@ -1698,8 +1709,8 @@ impl GcLauncherApp {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.menu_button("⋯", |ui| {
                             if ui.button("Restore default assists").clicked() {
-                                self.enable_abs = false;
-                                self.enable_tc = false;
+                                self.drive_abs_mode = 0;
+                                self.drive_tc_mode = 0;
                                 self.auto_clutch = false;
                                 self.drive_ideal_line = false;
                                 self.drive_auto_blip = false;
@@ -1716,10 +1727,28 @@ impl GcLauncherApp {
                         });
                     });
                 });
-                ui.checkbox(&mut self.enable_abs, "ABS")
-                    .on_hover_text("Uses the car's factory ABS setting (Off=0, Factory=1, On=2).");
-                ui.checkbox(&mut self.enable_tc, "Traction control")
-                    .on_hover_text("Uses the car's factory traction-control setting (Off=0, Factory=1, On=2).");
+                ui.horizontal(|ui| {
+                    ui.label("ABS");
+                    egui::ComboBox::from_id_source("qd_abs_mode")
+                        .selected_text(match self.drive_abs_mode { 0 => "Off", 1 => "Factory", _ => "On" })
+                        .width(92.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.drive_abs_mode, 0, "Off");
+                            ui.selectable_value(&mut self.drive_abs_mode, 1, "Factory");
+                            ui.selectable_value(&mut self.drive_abs_mode, 2, "On");
+                        });
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Traction control");
+                    egui::ComboBox::from_id_source("qd_tc_mode")
+                        .selected_text(match self.drive_tc_mode { 0 => "Off", 1 => "Factory", _ => "On" })
+                        .width(92.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.drive_tc_mode, 0, "Off");
+                            ui.selectable_value(&mut self.drive_tc_mode, 1, "Factory");
+                            ui.selectable_value(&mut self.drive_tc_mode, 2, "On");
+                        });
+                });
                 ui.checkbox(&mut self.auto_clutch, "Automatic clutch");
                 ui.checkbox(&mut self.drive_ideal_line, "Ideal line");
                 ui.checkbox(&mut self.drive_auto_blip, "Auto blip");
@@ -2786,8 +2815,10 @@ impl eframe::App for GcLauncherApp {
         if let Ok(value) = serde_json::to_string(&self.drive_presets) { storage.set_string("gc.drive_presets", value); }
         storage.set_string("gc.selected_drive_preset", self.selected_drive_preset.map(|index| index.to_string()).unwrap_or_default());
         storage.set_string("gc.show_advanced", self.show_advanced.to_string());
-        storage.set_string("gc.enable_abs", self.enable_abs.to_string());
-        storage.set_string("gc.enable_tc", self.enable_tc.to_string());
+        storage.set_string("gc.enable_abs", (self.drive_abs_mode != 0).to_string());
+        storage.set_string("gc.enable_tc", (self.drive_tc_mode != 0).to_string());
+        storage.set_string("gc.drive_abs_mode", self.drive_abs_mode.to_string());
+        storage.set_string("gc.drive_tc_mode", self.drive_tc_mode.to_string());
         storage.set_string("gc.auto_clutch", self.auto_clutch.to_string());
         storage.set_string("gc.drive_ideal_line", self.drive_ideal_line.to_string());
         storage.set_string("gc.drive_auto_blip", self.drive_auto_blip.to_string());
@@ -3061,6 +3092,8 @@ mod quick_drive_tests {
         assert!(!preset.random_wind_speed);
         assert!(!preset.random_temperature);
         assert!(!preset.random_weather);
+        assert!(preset.abs_mode.is_none());
+        assert!(preset.traction_control_mode.is_none());
         assert!(!preset.custom_road_temperature);
         assert!(preset.road_temperature.is_none());
     }
