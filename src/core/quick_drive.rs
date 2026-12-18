@@ -916,6 +916,21 @@ mod tests {
     }
 
     #[test]
+    fn assists_ini_preserves_all_abs_and_tc_modes() {
+        let mut config = base_config();
+        config.abs = 2;
+        config.traction_control = 1;
+        let ini = render_assists_ini(&config);
+        assert!(ini.contains("ABS=2"));
+        assert!(ini.contains("TRACTION_CONTROL=1"));
+        config.abs = 9;
+        config.traction_control = 9;
+        let ini = render_assists_ini(&config);
+        assert!(ini.contains("ABS=2"));
+        assert!(ini.contains("TRACTION_CONTROL=2"));
+    }
+
+    #[test]
     fn disabling_damage_sets_zero_damage_multiplier() {
         let mut config = base_config();
         config.damage = false;
