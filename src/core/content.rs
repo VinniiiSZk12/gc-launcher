@@ -202,19 +202,21 @@ mod tests {
     #[test]
     fn discovers_preview_artwork_for_cars_and_tracks() {
         let temp = TestDirectory::new();
-        let car = temp.0.join("preview_car");
+        let cars_root = temp.0.join("cars");
+        let tracks_root = temp.0.join("tracks");
+        let car = cars_root.join("preview_car");
         fs::create_dir_all(car.join("ui")).unwrap();
         fs::create_dir_all(car.join("skins").join("red")).unwrap();
         fs::write(car.join("ui").join("ui_car.json"), r#"{"name":"Preview Car"}"#).unwrap();
         fs::write(car.join("ui").join("preview.png"), b"preview").unwrap();
 
-        let track = temp.0.join("preview_track");
+        let track = tracks_root.join("preview_track");
         fs::create_dir_all(track.join("ui")).unwrap();
         fs::write(track.join("ui").join("ui_track.json"), r#"{"name":"Preview Track"}"#).unwrap();
         fs::write(track.join("ui").join("preview.jpg"), b"preview").unwrap();
 
-        let cars = scan_cars(&temp.0);
-        let tracks = scan_tracks(&temp.0);
+        let cars = scan_cars(&cars_root);
+        let tracks = scan_tracks(&tracks_root);
         assert_eq!(cars[0].preview_path.as_deref(), Some(car.join("ui").join("preview.png").as_path()));
         assert_eq!(tracks[0].preview_path.as_deref(), Some(track.join("ui").join("preview.jpg").as_path()));
     }
