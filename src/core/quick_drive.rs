@@ -406,8 +406,11 @@ pub fn prepare_unpacked_data(root: &std::path::Path, config: &SessionConfig) -> 
         let unpacked = car_directory.join("data");
         let archive = car_directory.join("data.acd");
         let backup = car_directory.join("data.acd.gc-backup");
+        let apply_custom_data = config.use_unpacked_data;
+        let apply_extended_physics = config.extended_physics && safe_id == config.car_id;
+        if !apply_custom_data && !apply_extended_physics { continue; }
         if !unpacked.is_dir() {
-            if config.extended_physics {
+            if apply_extended_physics {
                 let _ = restore.restore();
                 return Err(format!("Extended physics exige dados descompactados para {}. Descompacte os dados do carro primeiro.", safe_id));
             }
@@ -455,7 +458,7 @@ pub fn prepare_unpacked_data(root: &std::path::Path, config: &SessionConfig) -> 
     }
 
     if config.extended_physics {
-        if let Err(error) = prepare_extended_physics(root, &car_ids, &mut restore) {
+        if let Err(error) = prepare_extended_physics(root, std::slice::from_ref(&config.car_id), &mut restore) {
             let restore_error = restore.restore().err();
             return Err(restore_error.map(|detail| format!("{error}. {detail}")).unwrap_or(error));
         }
@@ -967,21 +970,18 @@ mod tests {
         let player = root.join("content/cars/ks_ferrari_sf15t");
         let opponent = root.join("content/cars/ks_mercedes_amg_gt3");
         fs::create_dir_all(player.join("data")).unwrap();
-        fs::create_dir_all(opponent.join("data")).unwrap();
+        fs::create_dir_all(&opponent).unwrap();
         fs::create_dir_all(root.join("extension/config")).unwrap();
         fs::write(root.join("dwrite.dll"), b"csp").unwrap();
         fs::write(root.join("extension/config/general.ini"), "[BASIC]\nENABLED=1\n").unwrap();
         fs::write(player.join("data/car.ini"), "[HEADER]\nVERSION=1\n").unwrap();
-        fs::write(opponent.join("data/car.ini"), "[HEADER]\nVERSION=2\n").unwrap();
 
         let mut config = base_config();
         config.extended_physics = true;
         let restore = prepare_unpacked_data(&root, &config).unwrap().unwrap();
         assert!(fs::read_to_string(player.join("data/car.ini")).unwrap().contains("VERSION=extended-1"));
-        assert!(fs::read_to_string(opponent.join("data/car.ini")).unwrap().contains("VERSION=extended-2"));
         restore.restore().unwrap();
         assert_eq!(fs::read_to_string(player.join("data/car.ini")).unwrap(), "[HEADER]\nVERSION=1\n");
-        assert_eq!(fs::read_to_string(opponent.join("data/car.ini")).unwrap(), "[HEADER]\nVERSION=2\n");
         let _ = fs::remove_dir_all(root);
     }
 
