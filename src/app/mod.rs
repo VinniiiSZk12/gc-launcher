@@ -540,38 +540,28 @@ impl GcLauncherApp {
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = self.cars_cache.clone();
         let track_options = self.tracks_cache.clone();
-        let selected_car_skins = car_options.iter()
-            .find(|entry| entry.id == self.selected_car)
-            .map(|entry| entry.variants.clone()).unwrap_or_default();
-        let selected_track_layouts = track_options.iter()
-            .find(|entry| entry.id == self.selected_track)
-            .map(|entry| entry.variants.clone()).unwrap_or_default();
+        let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
+        let selected_track_entry = track_options.iter().find(|entry| entry.id == self.selected_track);
+        let car_name = selected_car_entry.map(|entry| entry.name.as_str()).unwrap_or(self.selected_car.as_str());
+        let track_name = selected_track_entry.map(|entry| entry.name.as_str()).unwrap_or(self.selected_track.as_str());
+        let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
+        let track_layouts = selected_track_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
+
+        // CM Quick Drive is organized as a compact selector/conditions strip,
+        // a narrow information-and-assists column, a session-mode frame and a bottom action row.
         ui.horizontal(|ui| {
-            ui.heading(RichText::new("Quick Drive").size(19.0).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let _ = ui.button("Presets");
-                let _ = ui.button("Compartilhar");
-            });
-        });
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("SESSÃO").size(10.0).strong().color(MUTED));
-            ui.add_space(8.0);
-            for (i, label) in ["Prática", "Classificação", "Corrida", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"].iter().enumerate() {
-                if ui.selectable_label(self.session == i, *label).clicked() { self.session = i; }
-            }
-        });
-        ui.add_space(10.0);
-        ui.columns(2, |cols| {
-            Self::card(&mut cols[0], |ui| {
-                ui.label(RichText::new("CARRO").size(9.0).strong().color(MUTED));
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 88.0), egui::Sense::hover());
-                ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(43, 49, 57));
-                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "CAR PREVIEW", FontId::proportional(11.0), MUTED);
-                let selected_name = car_options.iter().find(|entry| entry.id == self.selected_car)
-                    .map(|entry| entry.name.as_str()).unwrap_or(self.selected_car.as_str());
-                egui::ComboBox::from_id_source("drive_car_top")
-                    .selected_text(selected_name).width(ui.available_width())
+            ui.allocate_ui_with_layout(Vec2::new(160.0, 166.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(160.0);
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(160.0, 120.0), egui::Sense::click());
+                ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(42, 46, 52));
+                ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER));
+                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "CAR PREVIEW", FontId::proportional(10.0), MUTED);
+                ui.painter().rect_filled(egui::Rect::from_min_max(rect.left_bottom() - Vec2::new(0.0, 23.0), rect.right_bottom()), 0.0, Color32::from_black_alpha(185));
+                ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, car_name, FontId::proportional(10.0), TEXT);
+                ui.add_space(5.0);
+                egui::ComboBox::from_id_source("qd_car")
+                    .width(154.0)
+                    .selected_text(car_name)
                     .show_ui(ui, |ui| {
                         for entry in &car_options {
                             if entry.enabled {
@@ -579,23 +569,28 @@ impl GcLauncherApp {
                             }
                         }
                     });
-                egui::ComboBox::from_id_source("drive_skin_top")
-                    .selected_text(&self.selected_skin).width(ui.available_width())
+                egui::ComboBox::from_id_source("qd_car_skin")
+                    .width(154.0)
+                    .selected_text(if self.selected_skin.is_empty() { "Skin" } else { &self.selected_skin })
                     .show_ui(ui, |ui| {
-                        for skin in &selected_car_skins {
+                        for skin in &car_skins {
                             ui.selectable_value(&mut self.selected_skin, skin.clone(), skin);
                         }
                     });
             });
-            Self::card(&mut cols[1], |ui| {
-                ui.label(RichText::new("PISTA").size(9.0).strong().color(MUTED));
-                let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 88.0), egui::Sense::hover());
-                ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(43, 49, 57));
-                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "TRACK MAP", FontId::proportional(11.0), MUTED);
-                let selected_name = track_options.iter().find(|entry| entry.id == self.selected_track)
-                    .map(|entry| entry.name.as_str()).unwrap_or(self.selected_track.as_str());
-                egui::ComboBox::from_id_source("drive_track_top")
-                    .selected_text(selected_name).width(ui.available_width())
+            ui.add_space(12.0);
+            ui.allocate_ui_with_layout(Vec2::new(160.0, 166.0), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(160.0);
+                let (rect, _) = ui.allocate_exact_size(Vec2::new(160.0, 120.0), egui::Sense::click());
+                ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(42, 46, 52));
+                ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER));
+                ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "TRACK PREVIEW", FontId::proportional(10.0), MUTED);
+                ui.painter().rect_filled(egui::Rect::from_min_max(rect.left_bottom() - Vec2::new(0.0, 23.0), rect.right_bottom()), 0.0, Color32::from_black_alpha(185));
+                ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, track_name, FontId::proportional(10.0), TEXT);
+                ui.add_space(5.0);
+                egui::ComboBox::from_id_source("qd_track")
+                    .width(154.0)
+                    .selected_text(track_name)
                     .show_ui(ui, |ui| {
                         for entry in &track_options {
                             if entry.enabled {
@@ -603,150 +598,196 @@ impl GcLauncherApp {
                             }
                         }
                     });
-                egui::ComboBox::from_id_source("drive_layout_top")
-                    .selected_text(&self.selected_layout).width(ui.available_width())
+                egui::ComboBox::from_id_source("qd_track_layout")
+                    .width(154.0)
+                    .selected_text(if self.selected_layout.is_empty() { "Layout" } else { &self.selected_layout })
                     .show_ui(ui, |ui| {
-                        for layout in &selected_track_layouts {
+                        for layout in &track_layouts {
                             ui.selectable_value(&mut self.selected_layout, layout.clone(), layout);
                         }
                     });
             });
-        });
-        ui.add_space(10.0);
-        ui.horizontal(|ui| {
-            for (tab, label) in [(DriveTab::Conditions,"Condições"),(DriveTab::Opponents,"Oponentes"),(DriveTab::Assists,"Assistências"),(DriveTab::Weather,"Clima")] {
-                if ui.selectable_label(self.drive_tab == tab, label).clicked() { self.drive_tab = tab; }
-            }
-        });
-        ui.add_space(10.0);
-        ui.add_space(12.0);
-        ui.horizontal(|ui| {
-            for (tab, label) in [(DriveTab::Car,"01  Carro"),(DriveTab::Track,"02  Pista"),(DriveTab::Conditions,"03  Condições"),(DriveTab::Opponents,"04  Oponentes"),(DriveTab::Assists,"05  Assistências"),(DriveTab::Weather,"06  Clima")] {
-                if ui.selectable_label(self.drive_tab == tab, label).clicked() { self.drive_tab = tab; }
-            }
-        });
-        ui.add_space(12.0);
-        ui.columns(2, |cols| {
-            Self::card(&mut cols[0], |ui| {
-                ui.heading(RichText::new("Configuração da sessão").size(15.0)); ui.separator();
-                match self.drive_tab {
-                    DriveTab::Car => {
-                        ui.label("Carro selecionado");
-                        let selected_name = car_options.iter().find(|entry| entry.id == self.selected_car)
-                            .map(|entry| entry.name.as_str()).unwrap_or(self.selected_car.as_str());
-                        egui::ComboBox::from_id_source("drive_car_select")
-                            .selected_text(selected_name).width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                for entry in &car_options {
-                                    if entry.enabled {
-                                        ui.selectable_value(&mut self.selected_car, entry.id.clone(), &entry.name);
-                                    }
-                                }
-                            });
-                        ui.label(RichText::new("Skin").color(MUTED));
-                        egui::ComboBox::from_id_source("skin_select")
-                            .selected_text(&self.selected_skin).width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                for skin in &selected_car_skins {
-                                    ui.selectable_value(&mut self.selected_skin, skin.clone(), skin);
-                                }
-                            });
-                        if selected_car_skins.is_empty() {
-                            ui.label(RichText::new("Nenhuma skin detectada para este carro.").size(9.0).color(MUTED));
-                        }
-                        ui.label("Setup");
-                        let mut setup = "Default";
-                        egui::ComboBox::from_id_source("setup_select").selected_text(setup).show_ui(ui, |ui| { ui.selectable_value(&mut setup, "Default", "Default"); ui.selectable_value(&mut setup, "Qualifying", "Qualifying"); });
-                    }
-                    DriveTab::Track => {
-                        ui.label("Pista");
-                        let selected_name = track_options.iter().find(|entry| entry.id == self.selected_track)
-                            .map(|entry| entry.name.as_str()).unwrap_or(self.selected_track.as_str());
-                        egui::ComboBox::from_id_source("drive_track_select")
-                            .selected_text(selected_name).width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                for entry in &track_options {
-                                    if entry.enabled {
-                                        ui.selectable_value(&mut self.selected_track, entry.id.clone(), &entry.name);
-                                    }
-                                }
-                            });
-                        ui.label("Layout");
-                        egui::ComboBox::from_id_source("drive_layout_select")
-                            .selected_text(&self.selected_layout).width(ui.available_width())
-                            .show_ui(ui, |ui| {
-                                for layout in &selected_track_layouts {
-                                    ui.selectable_value(&mut self.selected_layout, layout.clone(), layout);
-                                }
-                            });
-                        if selected_track_layouts.is_empty() {
-                            ui.label(RichText::new("Nenhum layout adicional detectado.").color(MUTED).size(10.0));
-                        }
-                    }
-                    DriveTab::Conditions => { labeled_slider(ui, "Temperatura ambiente", 22.0, 0.0..=40.0, " °C"); labeled_slider(ui, "Temperatura da pista", 28.0, 0.0..=60.0, " °C"); labeled_slider(ui, "Velocidade do vento", 2.0, 0.0..=30.0, " km/h"); labeled_slider(ui, "Variação do vento", 0.0, 0.0..=360.0, "°"); }
-                    DriveTab::Opponents => { labeled_slider(ui, "Número de oponentes", 19.0, 0.0..=29.0, ""); labeled_slider(ui, "Agressividade", 50.0, 0.0..=100.0, "%"); labeled_slider(ui, "Habilidade", 90.0, 0.0..=100.0, "%"); ui.checkbox(&mut self.show_advanced, "Configurações avançadas de grid"); }
-                    DriveTab::Assists => { ui.checkbox(&mut self.enable_abs, "ABS"); ui.checkbox(&mut self.enable_tc, "Controle de tração"); ui.checkbox(&mut self.auto_clutch, "Embreagem automática"); ui.checkbox(&mut self.fuel, "Consumo de combustível"); ui.checkbox(&mut self.tyre_wear, "Desgaste dos pneus"); ui.checkbox(&mut self.damage, "Danos visuais e mecânicos"); }
-                    DriveTab::Weather => {
-                        ui.checkbox(&mut self.weather_fx, "WeatherFX"); ui.checkbox(&mut self.rain_fx, "RainFX"); ui.label("Preset de clima");
-                        let mut weather = "Clear";
-                        egui::ComboBox::from_id_source("weather_preset").selected_text(weather).show_ui(ui, |ui| { for v in ["Clear","Few clouds","Mid clear","Heavy clouds","Light rain","Thunderstorm"] { ui.selectable_value(&mut weather, v, v); } });
-                        labeled_slider(ui, "Hora do dia", 14.0, 0.0..=24.0, ":00");
-                    }
-                }
-            });
-            Self::card(&mut cols[1], |ui| {
-                ui.heading(RichText::new("Tipo de sessão").size(15.0)); ui.separator();
-                egui::ComboBox::from_label("Sessão").selected_text(["Prática","Classificação","Corrida","Hotlap","Track Day","Drift","Drag","Time Attack"][self.session]).show_ui(ui, |ui| {
-                    for (i, name) in ["Prática","Classificação","Corrida","Hotlap","Track Day","Drift","Drag","Time Attack"].iter().enumerate() { ui.selectable_value(&mut self.session, i, *name); }
+            ui.add_space(18.0);
+            ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 166.0), Layout::top_down(Align::Min), |ui| {
+                ui.columns(3, |columns| {
+                    columns[0].vertical(|ui| {
+                        ui.label(RichText::new("TIME").size(9.0).strong().color(MUTED));
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("14:00").size(17.0).strong().color(TEXT));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("↻"); });
+                        });
+                        let mut time = 14.0_f32;
+                        ui.add(egui::Slider::new(&mut time, 0.0..=24.0).show_value(false));
+                        ui.add_space(7.0);
+                        ui.label(RichText::new("TRACK STATE").size(9.0).strong().color(MUTED));
+                        egui::ComboBox::from_id_source("qd_track_state").selected_text("Optimum").width(ui.available_width()).show_ui(ui, |ui| {
+                            for value in ["Green", "Fast", "Optimum", "Dusty", "Old"] { let _ = ui.selectable_label(value == "Optimum", value); }
+                        });
+                    });
+                    columns[1].vertical(|ui| {
+                        ui.label(RichText::new("WEATHER").size(9.0).strong().color(MUTED));
+                        egui::ComboBox::from_id_source("qd_weather").selected_text("Clear").width(ui.available_width()).show_ui(ui, |ui| {
+                            for value in ["Clear", "Few clouds", "Mid clear", "Heavy clouds", "Light rain", "Thunderstorm"] { let _ = ui.selectable_label(value == "Clear", value); }
+                        });
+                        ui.add_space(12.0);
+                        ui.label(RichText::new("WIND SPEED").size(9.0).strong().color(MUTED));
+                        let mut wind_speed = 4.0_f32;
+                        ui.add(egui::Slider::new(&mut wind_speed, 0.0..=30.0).show_value(true).suffix(" km/h"));
+                    });
+                    columns[2].vertical(|ui| {
+                        ui.label(RichText::new("TEMPERATURE").size(9.0).strong().color(MUTED));
+                        let mut temperature = 22.0_f32;
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("22 °C").size(17.0).strong().color(TEXT));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("↻"); });
+                        });
+                        ui.add(egui::Slider::new(&mut temperature, 0.0..=40.0).show_value(false));
+                        ui.add_space(7.0);
+                        ui.label(RichText::new("WIND DIRECTION").size(9.0).strong().color(MUTED));
+                        let mut wind_direction = 180.0_f32;
+                        ui.add(egui::Slider::new(&mut wind_direction, 0.0..=360.0).show_value(true).suffix("°"));
+                    });
                 });
-                ui.add_space(8.0);
-                match self.session {
-                    0 => { labeled_slider(ui, "Duração do treino", 20.0, 1.0..=180.0, " min"); }
-                    1 => { labeled_slider(ui, "Duração da classificação", 15.0, 1.0..=60.0, " min"); }
-                    2 => { labeled_slider(ui, "Número de voltas", 10.0, 1.0..=99.0, " voltas"); labeled_slider(ui, "Largada", 0.0, 0.0..=2.0, " · parada/lançada"); }
-                    3 => { ui.checkbox(&mut self.show_advanced, "Exibir referência de melhor volta"); }
-                    4 => { labeled_slider(ui, "Densidade de tráfego", 80.0, 0.0..=100.0, "%"); labeled_slider(ui, "Duração", 20.0, 1.0..=180.0, " min"); }
-                    5 => { labeled_slider(ui, "Meta de pontuação", 5000.0, 0.0..=20000.0, " pts"); }
-                    6 => { labeled_slider(ui, "Distância", 400.0, 100.0..=1600.0, " m"); }
-                    _ => { labeled_slider(ui, "Tempo-alvo", 120.0, 30.0..=600.0, " s"); }
-                }
-                ui.separator(); ui.label(RichText::new("Resumo").color(MUTED).size(11.0));
-                info_row(ui, "Carro", &self.selected_car); info_row(ui, "Pista", &self.selected_track); info_row(ui, "Layout", &self.selected_layout);
+            });
+        });
+
+        ui.add_space(9.0);
+        ui.separator();
+        ui.add_space(9.0);
+
+        let remaining = ui.available_width();
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(Vec2::new(180.0, ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
+                ui.set_width(180.0);
+                ui.label(RichText::new("BEST LAP").size(9.0).strong().color(MUTED));
+                ui.add_space(4.0);
+                ui.label(RichText::new("--:--.---").size(21.0).strong().color(TEXT));
+                ui.label(RichText::new("Selected car · selected track").size(9.0).color(MUTED));
                 ui.add_space(12.0);
-                if ui.add_sized([ui.available_width(), 38.0], egui::Button::new(RichText::new("▶   INICIAR SESSÃO").strong()).fill(ACCENT)).clicked() { self.status_message = "A criação de race.ini e o início do jogo serão implementados após a interface.".into(); }
-                ui.label(RichText::new("Ação visual; ainda não inicia o jogo.").size(10.0).color(MUTED));
+                ui.label(RichText::new("BEST LAP ON THIS TRACK").size(9.0).strong().color(MUTED));
+                ui.label(RichText::new("--:--.---").size(16.0).color(TEXT));
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Driven in car").size(10.0).color(MUTED));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new("— km").size(10.0).color(TEXT)); });
+                });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Driven on track").size(10.0).color(MUTED));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new("— km").size(10.0).color(TEXT)); });
+                });
+                ui.add_space(15.0);
+                ui.separator();
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("ASSISTS").size(9.0).strong().color(MUTED));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| { let _ = ui.button("⋯"); });
+                });
+                ui.checkbox(&mut self.enable_abs, "ABS");
+                ui.checkbox(&mut self.enable_tc, "Traction control");
+                ui.checkbox(&mut self.auto_clutch, "Automatic clutch");
+                ui.checkbox(&mut self.tyre_wear, "Tyre wear");
+                ui.checkbox(&mut self.fuel, "Fuel consumption");
+                ui.checkbox(&mut self.damage, "Mechanical damage");
+                ui.checkbox(&mut self.show_advanced, "Tyre blankets");
+                ui.add_space(8.0);
+                ui.label(RichText::new("CAR-SPECIFIC CONTROLS").size(9.0).strong().color(MUTED));
+                let mut specific_controls = false;
+                ui.checkbox(&mut specific_controls, "Use specific controls");
+            });
+            ui.add_space(18.0);
+            ui.allocate_ui_with_layout(Vec2::new((remaining - 198.0).max(320.0), ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
+                ui.horizontal(|ui| {
+                    let modes = [(0, "PRACTICE"), (3, "HOTLAP"), (2, "RACE")];
+                    for (index, label) in modes {
+                        let selected = self.session == index;
+                        let response = ui.selectable_label(selected, RichText::new(label).size(11.0).strong());
+                        if response.clicked() { self.session = index; }
+                    }
+                    egui::ComboBox::from_id_source("qd_more_modes")
+                        .selected_text("MORE")
+                        .show_ui(ui, |ui| {
+                            for (index, label) in [(4, "Track Day"), (5, "Drift"), (6, "Drag"), (7, "Time Attack"), (1, "Qualifying")] {
+                                if ui.selectable_label(self.session == index, label).clicked() { self.session = index; }
+                            }
+                        });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let _ = ui.button("⚙");
+                        let _ = ui.button("?");
+                    });
+                });
+                ui.add_space(7.0);
+                ui.separator();
+                ui.add_space(12.0);
+                let session_name = ["Practice", "Qualifying", "Race", "Hotlap", "Track Day", "Drift", "Drag", "Time Attack"][self.session.min(7)];
+                ui.label(RichText::new(session_name).size(17.0).strong().color(TEXT));
+                ui.label(RichText::new("SESSION SETTINGS").size(9.0).strong().color(MUTED));
+                ui.add_space(12.0);
+                ui.columns(2, |columns| {
+                    columns[0].vertical(|ui| {
+                        match self.session {
+                            0 | 1 => {
+                                ui.checkbox(&mut self.show_advanced, "Penalties");
+                                ui.add_space(10.0);
+                                ui.label(RichText::new("START FROM").size(9.0).strong().color(MUTED));
+                                egui::ComboBox::from_id_source("qd_start_from").selected_text("Pits").width(ui.available_width()).show_ui(ui, |ui| {
+                                    let _ = ui.selectable_label(true, "Pits");
+                                    let _ = ui.selectable_label(false, "Starting grid");
+                                });
+                            }
+                            2 => {
+                                let mut opponents = 19.0_f32;
+                                ui.label(RichText::new("OPPONENTS").size(9.0).strong().color(MUTED));
+                                ui.add(egui::Slider::new(&mut opponents, 1.0..=29.0).show_value(true));
+                                let mut position = 1.0_f32;
+                                ui.label(RichText::new("STARTING POSITION").size(9.0).strong().color(MUTED));
+                                ui.add(egui::Slider::new(&mut position, 1.0..=30.0).show_value(true));
+                            }
+                            3 => {
+                                ui.checkbox(&mut self.show_advanced, "Show best lap reference");
+                                ui.label(RichText::new("HOTLAP SESSION").size(10.0).color(MUTED));
+                            }
+                            4 => {
+                                let mut density = 80.0_f32;
+                                ui.label(RichText::new("TRAFFIC DENSITY").size(9.0).strong().color(MUTED));
+                                ui.add(egui::Slider::new(&mut density, 0.0..=100.0).show_value(true).suffix("%"));
+                            }
+                            _ => {
+                                ui.label(RichText::new("SESSION RULES").size(9.0).strong().color(MUTED));
+                                ui.checkbox(&mut self.show_advanced, "Penalties");
+                            }
+                        }
+                    });
+                    columns[1].vertical(|ui| {
+                        ui.label(RichText::new("BALLAST").size(9.0).strong().color(MUTED));
+                        let mut ballast = 0.0_f32;
+                        ui.add(egui::Slider::new(&mut ballast, 0.0..=200.0).show_value(true).suffix(" kg"));
+                        ui.add_space(8.0);
+                        ui.label(RichText::new("RESTRICTOR").size(9.0).strong().color(MUTED));
+                        let mut restrictor = 0.0_f32;
+                        ui.add(egui::Slider::new(&mut restrictor, 0.0..=100.0).show_value(true).suffix("%"));
+                        ui.add_space(8.0);
+                        if self.session == 2 {
+                            let mut aggression = 50.0_f32;
+                            ui.label(RichText::new("AGGRESSION").size(9.0).strong().color(MUTED));
+                            ui.add(egui::Slider::new(&mut aggression, 0.0..=100.0).show_value(true).suffix("%"));
+                        }
+                    });
+                });
             });
         });
+
         ui.add_space(12.0);
-        ui.columns(3, |cols| {
-            Self::card(&mut cols[0], |ui| {
-                ui.label(RichText::new("PILOTO").size(9.0).strong().color(ACCENT));
-                ui.add_space(5.0);
-                ui.label(RichText::new("Jogador").strong());
-                let mut driver="Player";egui::ComboBox::from_id_source("driver_name").selected_text(driver).show_ui(ui,|ui|{ui.selectable_value(&mut driver,"Player","Player");ui.selectable_value(&mut driver,"Custom","Custom");});
-                let mut nationality="Brasil";egui::ComboBox::from_id_source("driver_nationality").selected_text(nationality).show_ui(ui,|ui|{for v in ["Brasil","Alemanha","Itália","Reino Unido","Espanha"]{ui.selectable_value(&mut nationality,v,v);}});
-                labeled_slider(ui,"Peso adicional",0.0,0.0..=100.0," kg");
-            });
-            Self::card(&mut cols[1], |ui| {
-                ui.label(RichText::new("PISTA E AMBIENTE").size(9.0).strong().color(ACCENT));
-                ui.add_space(5.0);
-                ui.label(RichText::new(&self.selected_track).strong());
-                ui.label(RichText::new(&self.selected_layout).size(10.0).color(MUTED));
-                let mut grip="Ótimo";egui::ComboBox::from_label("Borracha na pista").selected_text(grip).show_ui(ui,|ui|{for v in ["Ótimo","Fast","Green","Old"]{ui.selectable_value(&mut grip,v,v);}});
-                labeled_slider(ui,"Evolução da pista",100.0,0.0..=200.0,"%");
-            });
-            Self::card(&mut cols[2], |ui| {
-                ui.label(RichText::new("REGRAS E SIMULAÇÃO").size(9.0).strong().color(ACCENT));
-                ui.add_space(5.0);
-                let mut penalties=true;ui.checkbox(&mut penalties,"Penalidades");
-                let mut flags=true;ui.checkbox(&mut flags,"Bandeiras");
-                let mut blankets=false;ui.checkbox(&mut blankets,"Aquecedores de pneus");
-                let mut fuel_rate=100.0;labeled_slider(ui,"Consumo",fuel_rate,0.0..=300.0,"%");
-                let mut tyre_rate=100.0;labeled_slider(ui,"Desgaste",tyre_rate,0.0..=300.0,"%");
-            });
-        });
+        ui.separator();
         ui.add_space(8.0);
-        ui.label(RichText::new("Nota: os controles desta tela ainda representam o layout de configuração. Nenhuma opção é gravada em race.ini ou cfg nesta etapa.").size(10.0).color(MUTED));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            if ui.add_sized([104.0, 31.0], egui::Button::new(RichText::new("▶  GO").strong()).fill(ACCENT)).clicked() {
+                self.status_message = "A criação da sessão ainda não está conectada ao Assetto Corsa.".into();
+            }
+            let _ = ui.button("Share");
+            let _ = ui.button("Save preset");
+            ui.add_space(6.0);
+            ui.label(RichText::new("QUICK DRIVE PRESET").size(9.0).strong().color(MUTED));
+        });
     }
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
