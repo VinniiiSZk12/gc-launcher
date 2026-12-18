@@ -563,8 +563,9 @@ impl GcLauncherApp {
         ui.label(RichText::new("A indexação básica está ativa. Imagens de prévia, especificações técnicas completas, setups e gerenciamento de skins ainda estão pendentes.").color(MUTED).size(10.0));
     }
 
-    fn draw_content_preview(&mut self, ui: &mut egui::Ui, path: Option<&PathBuf>, label: &str, size: Vec2) -> egui::Rect {
-        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    fn draw_content_preview(&mut self, ui: &mut egui::Ui, path: Option<&PathBuf>, label: &str, size: Vec2, open_page: Page) -> egui::Rect {
+        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+        if response.clicked() { self.page = open_page; }
         ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(37, 40, 45));
         ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER));
         if let Some(path) = path {
@@ -651,7 +652,7 @@ impl GcLauncherApp {
         ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(Vec2::new(160.0, 166.0), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(160.0);
-                let rect = self.draw_content_preview(ui, car_preview.as_ref(), "CAR PREVIEW", Vec2::new(160.0, 120.0));
+                let rect = self.draw_content_preview(ui, car_preview.as_ref(), "CAR PREVIEW", Vec2::new(160.0, 120.0), Page::Cars);
                 ui.painter().rect_filled(egui::Rect::from_min_max(rect.left_bottom() - Vec2::new(0.0, 23.0), rect.right_bottom()), 0.0, Color32::from_black_alpha(185));
                 ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, &car_name, FontId::proportional(10.0), TEXT);
                 ui.add_space(5.0);
@@ -677,7 +678,7 @@ impl GcLauncherApp {
             ui.add_space(12.0);
             ui.allocate_ui_with_layout(Vec2::new(160.0, 166.0), Layout::top_down(Align::Min), |ui| {
                 ui.set_width(160.0);
-                let rect = self.draw_content_preview(ui, track_preview.as_ref(), "TRACK PREVIEW", Vec2::new(160.0, 120.0));
+                let rect = self.draw_content_preview(ui, track_preview.as_ref(), "TRACK PREVIEW", Vec2::new(160.0, 120.0), Page::Tracks);
                 ui.painter().rect_filled(egui::Rect::from_min_max(rect.left_bottom() - Vec2::new(0.0, 23.0), rect.right_bottom()), 0.0, Color32::from_black_alpha(185));
                 ui.painter().text(rect.left_bottom() + Vec2::new(7.0, -7.0), egui::Align2::LEFT_BOTTOM, &track_name, FontId::proportional(10.0), TEXT);
                 ui.add_space(5.0);
