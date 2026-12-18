@@ -100,7 +100,10 @@ fn weather_id(value: &str) -> String {
         "Heavy clouds" | "5_heavy_clouds" => "5_heavy_clouds".into(),
         "Light rain" | "6_light_rain" => "6_light_rain".into(),
         "Thunderstorm" | "8_thunderstorm" => "8_thunderstorm".into(),
-        custom => setup_value(custom),
+        custom => {
+            let identifier = setup_value(custom);
+            if identifier.is_empty() { "3_clear".into() } else { identifier }
+        },
     }
 }
 
@@ -477,6 +480,7 @@ mod tests {
         assert_eq!(weather_id("Clear"), "3_clear");
         assert_eq!(weather_id("6_light_rain"), "6_light_rain");
         assert_eq!(weather_id("sol_custom_weather"), "sol_custom_weather");
+        assert_eq!(weather_id(""), "3_clear");
     }
 
     #[test]
