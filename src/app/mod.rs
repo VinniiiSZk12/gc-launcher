@@ -106,12 +106,7 @@ fn scan_weather_options(root: &std::path::Path) -> Vec<String> {
         }
     }
     options.sort_by_key(|name| name.to_ascii_lowercase());
-    for standard in default_weather_options() {
-        if !options.iter().any(|value| value.eq_ignore_ascii_case(&standard)) {
-            options.push(standard);
-        }
-    }
-    options
+    if options.is_empty() { default_weather_options() } else { options }
 }
 
 fn weather_label(value: &str) -> &str {
@@ -123,6 +118,12 @@ fn weather_label(value: &str) -> &str {
         "Thunderstorm" | "8_thunderstorm" => "Thunderstorm",
         other => other,
     }
+}
+
+fn weather_option_available(options: &[String], value: &str) -> bool {
+    options.iter().any(|option| {
+        option.eq_ignore_ascii_case(value) || weather_label(option).eq_ignore_ascii_case(value)
+    })
 }
 
 fn shuffled_indices(length: usize, seed: usize) -> Vec<usize> {
@@ -341,6 +342,12 @@ impl GcLauncherApp {
             .unwrap_or_default();
         let saved_f32 = |key: &str, default: f32| saved_value(key).and_then(|value| value.parse::<f32>().ok()).unwrap_or(default);
         let saved_bool = |key: &str, default: bool| saved_value(key).and_then(|value| value.parse::<bool>().ok()).unwrap_or(default);
+        let saved_weather = saved_value("gc.drive_weather").unwrap_or_else(|| "3_clear".into());
+        let drive_weather = if weather_option_available(&weather_options, &saved_weather) {
+            saved_weather
+        } else {
+            weather_options.first().cloned().unwrap_or_else(|| "3_clear".into())
+        };
         let saved_wind_speed = saved_f32("gc.drive_wind_speed", 4.0).clamp(0.0, 35.0);
         let drive_wind_speed_min = saved_f32("gc.drive_wind_speed_min", saved_wind_speed).clamp(0.0, 35.0);
         let drive_wind_speed_max = saved_f32("gc.drive_wind_speed_max", saved_wind_speed).clamp(drive_wind_speed_min, 35.0);
@@ -409,7 +416,7 @@ impl GcLauncherApp {
             drive_manual_grid,
             drive_random_position: saved_bool("gc.drive_random_position", false),
             drive_opponents_grid,
-            drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "3_clear".into()),
+            drive_weather,
             drive_random_weather: saved_bool("gc.drive_random_weather", false),
             drive_track_state,
             drive_track_session_start: saved_f32("gc.drive_track_session_start", track_start_default as f32).clamp(0.0, 100.0),
@@ -445,6 +452,9 @@ impl GcLauncherApp {
         self.weather_options = self.installation.as_ref()
             .map(|installation| scan_weather_options(&installation.root))
             .unwrap_or_else(default_weather_options);
+        if !weather_option_available(&self.weather_options, &self.drive_weather) {
+            self.drive_weather = self.weather_options.first().cloned().unwrap_or_else(|| "3_clear".into());
+        }
         self.controls_preset_options = self.installation.as_ref()
             .map(|_| scan_controls_presets())
             .unwrap_or_default();
@@ -1126,7 +1136,11 @@ impl GcLauncherApp {
         self.drive_aggression = preset.aggression.clamp(0.0, 100.0);
         self.drive_aggression_min = preset.aggression_min.clamp(0.0, self.drive_aggression);
         self.drive_density = preset.density.clamp(0.0, 100.0);
-        self.drive_weather = preset.weather.clone();
+        self.drive_weather = if weather_option_available(&self.weather_options, &preset.weather) {
+            preset.weather.clone()
+        } else {
+            self.weather_options.first().cloned().unwrap_or_else(|| "3_clear".into())
+        };
         self.drive_random_weather = preset.random_weather;
         self.drive_track_state = preset.track_state.clone();
         let (_, start_default, transfer_default, randomness_default, lap_gain_default) =
@@ -2948,6 +2962,7 @@ mod quick_drive_tests {
         let extension_weather = root.join("extension").join("weather");
         fs::create_dir_all(weather.join("sol_custom_weather")).unwrap();
         fs::create_dir_all(weather.join("my_rain_preset")).unwrap();
+        fs::create_dir_all(weather.join("3_clear")).unwrap();
         fs::create_dir_all(extension_weather.join("pure_weather")).unwrap();
         fs::create_dir_all(extension_weather.join("3_clear")).unwrap();
         fs::write(weather.join("not_a_weather_folder.txt"), "ignored").unwrap();
