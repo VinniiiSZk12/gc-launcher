@@ -38,7 +38,8 @@ pub struct SessionConfig {
     pub time_hours: f32,
     pub time_multiplier: f32,
     pub ambient_temperature: f32,
-    pub wind_speed: f32,
+    pub wind_speed_min: f32,
+    pub wind_speed_max: f32,
     pub wind_direction: f32,
     pub weather: String,
     pub track_state: String,
@@ -295,7 +296,8 @@ pub fn render_race_ini(config: &SessionConfig) -> Result<String, String> {
     writeln!(output, "\n[TEMPERATURE]\nAMBIENT={:.0}\nROAD={:.0}", ambient, road).unwrap();
     writeln!(output, "\n[WEATHER]\nNAME={}", weather_id(&config.weather)).unwrap();
     writeln!(output, "\n[WIND]\nSPEED_KMH_MIN={}\nSPEED_KMH_MAX={}\nDIRECTION_DEG={}",
-        number(config.wind_speed, 0.0, 30.0), number(config.wind_speed, 0.0, 30.0),
+        number(config.wind_speed_min, 0.0, 30.0),
+        number(config.wind_speed_max.max(config.wind_speed_min), 0.0, 30.0),
         number(config.wind_direction, 0.0, 360.0)).unwrap();
     writeln!(output, "\n[OPTIONS]\nUSE_MPH=0").unwrap();
 
@@ -921,6 +923,18 @@ mod tests {
         assert!(ini.contains("AUTO_BRAKE=1"));
         assert!(ini.contains("AUTO_SHIFTER=1"));
         assert!(ini.contains("SLIPSTREAM=0"));
+    }
+
+    #[test]
+    fn wind_speed_range_is_clamped_and_serialized() {
+        let mut config = base_config();
+        config.wind_speed_min = 5.5;
+        config.wind_speed_max = 18.0;
+        let ini = render_race_ini(&config).unwrap();
+        assert!(ini.contains("SPEED_KMH_MIN=5.50"));
+        assert!(ini.contains("SPEED_KMH_MAX=18.00"));
+        config.wind_speed_max = 45.0;
+        assert!(render_race_ini(&config).unwrap().contains("SPEED_KMH_MAX=30.00"));
     }
 
     #[test]
