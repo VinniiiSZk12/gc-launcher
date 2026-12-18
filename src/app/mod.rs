@@ -273,7 +273,7 @@ impl GcLauncherApp {
             .map(|ac| scan_weather_options(&ac.root))
             .unwrap_or_else(default_weather_options);
         let controls_preset_options = installation.as_ref()
-            .map(|ac| scan_controls_presets())
+            .map(|_| scan_controls_presets())
             .unwrap_or_default();
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(8);
@@ -365,7 +365,7 @@ impl GcLauncherApp {
             .map(|installation| scan_weather_options(&installation.root))
             .unwrap_or_else(default_weather_options);
         self.controls_preset_options = self.installation.as_ref()
-            .map(|installation| scan_controls_presets())
+            .map(|_| scan_controls_presets())
             .unwrap_or_default();
         self.status = if self.installation.is_some() { "Instalação do Assetto Corsa detectada".into() } else { "Assetto Corsa não detectado nesta pasta".into() };
         self.status_message = self.status.clone();
