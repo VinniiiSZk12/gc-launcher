@@ -29,6 +29,10 @@ fn default_jump_start_penalty() -> String { "Disabled".into() }
 fn default_ghost_advantage() -> f32 { 0.5 }
 fn default_slipstream() -> bool { true }
 fn default_time_multiplier() -> f32 { 1.0 }
+fn default_track_session_start() -> Option<f32> { None }
+fn default_track_session_transfer() -> Option<f32> { None }
+fn default_track_randomness() -> Option<f32> { None }
+fn default_track_lap_gain() -> Option<f32> { None }
 fn default_random_skin() -> bool { true }
 fn default_driver_name() -> String { "GC Driver".into() }
 fn controls_preset_label(value: &str) -> String {
@@ -212,6 +216,14 @@ struct QuickDrivePreset {
     density: f32,
     weather: String,
     track_state: String,
+    #[serde(default = "default_track_session_start")]
+    track_session_start: Option<f32>,
+    #[serde(default = "default_track_session_transfer")]
+    track_session_transfer: Option<f32>,
+    #[serde(default = "default_track_randomness")]
+    track_randomness: Option<f32>,
+    #[serde(default = "default_track_lap_gain")]
+    track_lap_gain: Option<f32>,
     start_from: String,
     penalties: bool,
     abs: bool,
@@ -262,6 +274,8 @@ pub struct GcLauncherApp {
     drive_temperature: f32, drive_wind_speed: f32, drive_wind_direction: f32,
     drive_ballast: f32, drive_restrictor: f32, drive_opponents: f32, drive_position: f32,
     drive_aggression: f32, drive_density: f32, drive_weather: String, drive_track_state: String,
+    drive_track_session_start: f32, drive_track_session_transfer: f32,
+    drive_track_randomness: f32, drive_track_lap_gain: f32,
     drive_laps: u32, drive_session_duration: f32, drive_weekend_practice_duration: f32,
     drive_weekend_qualifying_duration: f32, drive_ai_level: f32, drive_ai_level_min: f32,
     drive_aggression_min: f32, drive_jump_start_penalty: String,
@@ -308,6 +322,9 @@ impl GcLauncherApp {
             .unwrap_or_default();
         let saved_f32 = |key: &str, default: f32| saved_value(key).and_then(|value| value.parse::<f32>().ok()).unwrap_or(default);
         let saved_bool = |key: &str, default: bool| saved_value(key).and_then(|value| value.parse::<bool>().ok()).unwrap_or(default);
+        let drive_track_state = saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into());
+        let (_, track_start_default, track_transfer_default, track_randomness_default, track_lap_gain_default) =
+            quick_drive::track_properties(&drive_track_state);
         let drive_manual_grid = saved_bool("gc.drive_manual_grid", false);
         let drive_opponents_grid = saved_value("gc.drive_opponents_grid")
             .and_then(|value| serde_json::from_str::<Vec<QuickDriveOpponent>>(&value).ok())
@@ -364,7 +381,11 @@ impl GcLauncherApp {
             drive_random_position: saved_bool("gc.drive_random_position", false),
             drive_opponents_grid,
             drive_weather: saved_value("gc.drive_weather").unwrap_or_else(|| "3_clear".into()),
-            drive_track_state: saved_value("gc.drive_track_state").unwrap_or_else(|| "Optimum".into()),
+            drive_track_state,
+            drive_track_session_start: saved_f32("gc.drive_track_session_start", track_start_default as f32).clamp(0.0, 100.0),
+            drive_track_session_transfer: saved_f32("gc.drive_track_session_transfer", track_transfer_default as f32).clamp(0.0, 100.0),
+            drive_track_randomness: saved_f32("gc.drive_track_randomness", track_randomness_default as f32).clamp(0.0, 10.0),
+            drive_track_lap_gain: saved_f32("gc.drive_track_lap_gain", track_lap_gain_default as f32).clamp(0.0, 1000.0),
             drive_penalties: saved_bool("gc.drive_penalties", true), drive_specific_controls: saved_bool("gc.drive_specific_controls", false),
             drive_tyre_blankets: saved_bool("gc.drive_tyre_blankets", false),
             drive_use_custom_data: saved_bool("gc.drive_use_custom_data", true),
@@ -990,6 +1011,10 @@ impl GcLauncherApp {
             ballast: self.drive_ballast, restrictor: self.drive_restrictor, opponents: self.drive_opponents,
             position: self.drive_position, aggression: self.drive_aggression, density: self.drive_density,
             weather: self.drive_weather.clone(), track_state: self.drive_track_state.clone(),
+            track_session_start: Some(self.drive_track_session_start),
+            track_session_transfer: Some(self.drive_track_session_transfer),
+            track_randomness: Some(self.drive_track_randomness),
+            track_lap_gain: Some(self.drive_track_lap_gain),
             start_from: self.drive_start_from.clone(), penalties: self.drive_penalties,
             abs: self.enable_abs, traction_control: self.enable_tc, auto_clutch: self.auto_clutch,
             fuel: self.fuel, tyre_wear: self.tyre_wear, damage: self.damage,
@@ -1059,6 +1084,12 @@ impl GcLauncherApp {
         self.drive_density = preset.density.clamp(0.0, 100.0);
         self.drive_weather = preset.weather.clone();
         self.drive_track_state = preset.track_state.clone();
+        let (_, start_default, transfer_default, randomness_default, lap_gain_default) =
+            quick_drive::track_properties(&preset.track_state);
+        self.drive_track_session_start = preset.track_session_start.unwrap_or(start_default as f32).clamp(0.0, 100.0);
+        self.drive_track_session_transfer = preset.track_session_transfer.unwrap_or(transfer_default as f32).clamp(0.0, 100.0);
+        self.drive_track_randomness = preset.track_randomness.unwrap_or(randomness_default as f32).clamp(0.0, 10.0);
+        self.drive_track_lap_gain = preset.track_lap_gain.unwrap_or(lap_gain_default as f32).clamp(0.0, 1000.0);
         self.drive_start_from = preset.start_from.clone();
         self.drive_penalties = preset.penalties;
         self.enable_abs = preset.abs;
@@ -1204,6 +1235,10 @@ impl GcLauncherApp {
             wind_direction: self.drive_wind_direction,
             weather: self.drive_weather.clone(),
             track_state: self.drive_track_state.clone(),
+            track_session_start: self.drive_track_session_start,
+            track_session_transfer: self.drive_track_session_transfer,
+            track_randomness: self.drive_track_randomness,
+            track_lap_gain: self.drive_track_lap_gain,
             ghost_car: self.drive_ghost_car,
             record_ghost: self.drive_ghost_car && !self.drive_do_not_record_ghost,
             ghost_advantage: self.drive_ghost_advantage,
@@ -1427,8 +1462,33 @@ impl GcLauncherApp {
                         ui.checkbox(&mut self.drive_random_time, "Random time");
                         ui.add_space(7.0);
                         ui.label(RichText::new("TRACK STATE").size(9.0).strong().color(MUTED));
-                        egui::ComboBox::from_id_source("qd_track_state").selected_text(&self.drive_track_state).width(ui.available_width()).show_ui(ui, |ui| {
-                            for value in ["Green", "Fast", "Optimum", "Dusty", "Old", "Slow"] { ui.selectable_value(&mut self.drive_track_state, value.to_owned(), value); }
+                        ui.horizontal(|ui| {
+                            let previous = self.drive_track_state.clone();
+                            egui::ComboBox::from_id_source("qd_track_state")
+                                .selected_text(&self.drive_track_state)
+                                .width((ui.available_width() - 28.0).max(90.0))
+                                .show_ui(ui, |ui| {
+                                    for value in ["Green", "Fast", "Optimum", "Dusty", "Old", "Slow"] {
+                                        ui.selectable_value(&mut self.drive_track_state, value.to_owned(), value);
+                                    }
+                                });
+                            if previous != self.drive_track_state {
+                                let (_, start, transfer, randomness, lap_gain) = quick_drive::track_properties(&self.drive_track_state);
+                                self.drive_track_session_start = start as f32;
+                                self.drive_track_session_transfer = transfer as f32;
+                                self.drive_track_randomness = randomness as f32;
+                                self.drive_track_lap_gain = lap_gain as f32;
+                            }
+                            ui.menu_button("⋯", |ui| {
+                                ui.label("SESSION START GRIP");
+                                ui.add(egui::Slider::new(&mut self.drive_track_session_start, 0.0..=100.0).show_value(true).suffix("%"));
+                                ui.label("SESSION TRANSFER");
+                                ui.add(egui::Slider::new(&mut self.drive_track_session_transfer, 0.0..=100.0).show_value(true).suffix("%"));
+                                ui.label("RANDOMNESS");
+                                ui.add(egui::Slider::new(&mut self.drive_track_randomness, 0.0..=10.0).show_value(true));
+                                ui.label("LAP GAIN");
+                                ui.add(egui::Slider::new(&mut self.drive_track_lap_gain, 0.0..=1000.0).show_value(true));
+                            });
                         });
                     });
                     columns[1].vertical(|ui| {
@@ -2583,6 +2643,10 @@ impl eframe::App for GcLauncherApp {
         }
         storage.set_string("gc.drive_weather", self.drive_weather.clone());
         storage.set_string("gc.drive_track_state", self.drive_track_state.clone());
+        storage.set_string("gc.drive_track_session_start", self.drive_track_session_start.to_string());
+        storage.set_string("gc.drive_track_session_transfer", self.drive_track_session_transfer.to_string());
+        storage.set_string("gc.drive_track_randomness", self.drive_track_randomness.to_string());
+        storage.set_string("gc.drive_track_lap_gain", self.drive_track_lap_gain.to_string());
         storage.set_string("gc.drive_penalties", self.drive_penalties.to_string());
         storage.set_string("gc.drive_specific_controls", self.drive_specific_controls.to_string());
         storage.set_string("gc.drive_tyre_blankets", self.drive_tyre_blankets.to_string());
