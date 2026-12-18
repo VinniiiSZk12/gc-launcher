@@ -1636,7 +1636,7 @@ impl GcLauncherApp {
                             ui.label("Quick Drive builds a local Assetto Corsa session.");
                             ui.separator();
                             ui.label("Choose a car, track and session mode, then configure weather, assists and opponents.");
-                            ui.label("Use GO to start the game. The previous race and assists files are restored when the game closes.");
+                            ui.label("Use GO to start the game. Previous race, assists and controls files, plus temporary car data changes, are restored when the game closes.");
                         });
                     });
                 });
@@ -2000,7 +2000,7 @@ impl GcLauncherApp {
                 }
                 if ui.add_enabled(self.running_game.is_none() && quick_drive::previous_race_ini_available(),
                     egui::Button::new("Restore configs").min_size(Vec2::new(116.0, 31.0)))
-                    .on_hover_text("Restaurar race.ini e assists.ini originais após fechar o jogo").clicked() {
+                    .on_hover_text("Restaurar race.ini, assists.ini e controls.ini originais após fechar o jogo").clicked() {
                     self.status_message = match quick_drive::restore_previous_race_ini() {
                         Ok(()) => "Configuração anterior do Assetto Corsa restaurada.".into(),
                         Err(error) => error,
@@ -2008,7 +2008,7 @@ impl GcLauncherApp {
                 }
                 if ui.add_enabled(self.running_game.is_none() && data_restore_available,
                     egui::Button::new("Restore car data").min_size(Vec2::new(126.0, 31.0)))
-                    .on_hover_text("Recuperar data.acd caso o launcher tenha sido fechado antes da restauração automática").clicked() {
+                    .on_hover_text("Recuperar data.acd e car.ini após fechar o Assetto Corsa se o launcher tiver sido encerrado antes da restauração automática").clicked() {
                     self.status_message = match self.installation.as_ref()
                         .map(|installation| quick_drive::restore_unpacked_data_for_root(&installation.root)) {
                         Some(Ok(count)) => format!("Dados originais restaurados para {} carro(s).", count),
