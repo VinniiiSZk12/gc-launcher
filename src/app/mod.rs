@@ -629,9 +629,6 @@ impl GcLauncherApp {
         let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
         let selected_track_entry = track_options.iter().find(|entry| entry.id == self.selected_track);
         let car_name = selected_car_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_car.clone());
-        let car_preview = selected_car_entry.and_then(|entry| {
-            Self::skin_preview_path(&entry.path, &self.selected_skin).or_else(|| entry.preview_path.clone())
-        });
         let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_track.clone());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         let track_layouts = selected_track_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
@@ -643,6 +640,9 @@ impl GcLauncherApp {
         if !track_layouts.contains(&self.selected_layout) {
             self.selected_layout = track_layouts.first().cloned().unwrap_or_default();
         }
+        let car_preview = selected_car_entry.and_then(|entry| {
+            Self::skin_preview_path(&entry.path, &self.selected_skin).or_else(|| entry.preview_path.clone())
+        });
         let track_preview = selected_track_entry.and_then(|entry| {
             Self::track_layout_preview_path(&entry.path, &self.selected_layout).or_else(|| entry.preview_path.clone())
         });
