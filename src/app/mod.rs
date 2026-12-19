@@ -665,7 +665,7 @@ impl GcLauncherApp {
             ui.horizontal(|ui| {
                 ui.heading(RichText::new("Favoritos").size(15.0).strong());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new(format!("{favorite_count} SALVOS",)).size(9.0).strong().color(ACCENT));
+                    ui.label(RichText::new(format!("{favorite_count} SALVOS")).size(9.0).strong().color(ACCENT));
                 });
             });
             ui.separator();
