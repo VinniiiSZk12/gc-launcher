@@ -109,7 +109,7 @@ fn scan_weather_options(root: &std::path::Path) -> Vec<String> {
         }
     }
     options.sort_by_key(|name| name.to_ascii_lowercase());
-    if options.is_empty() { default_weather_options() } else { options }
+    options
 }
 
 fn weather_label(value: &str) -> &str {
@@ -2821,13 +2821,18 @@ impl GcLauncherApp {
             }
             "Clima" => {
                 let query = self.section_search.trim().to_ascii_lowercase();
-                let weather_items = self.weather_options.iter()
-                    .filter(|value| query.is_empty()
-                        || value.to_ascii_lowercase().contains(&query)
-                        || weather_label(value).to_ascii_lowercase().contains(&query))
-                    .cloned()
-                    .collect::<Vec<_>>();
-                let total_presets = self.weather_options.len();
+                let installation_detected = self.installation.is_some();
+                let weather_items = if installation_detected {
+                    self.weather_options.iter()
+                        .filter(|value| query.is_empty()
+                            || value.to_ascii_lowercase().contains(&query)
+                            || weather_label(value).to_ascii_lowercase().contains(&query))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                } else {
+                    Vec::new()
+                };
+                let total_presets = if installation_detected { self.weather_options.len() } else { 0 };
                 let csp_detected = self.installation.as_ref().is_some_and(|installation| installation.has_csp);
                 let csp_version = self.installation.as_ref()
                     .and_then(|installation| installation.csp_version.clone())
@@ -2859,14 +2864,20 @@ impl GcLauncherApp {
                                 if weather_items.is_empty() {
                                     ui.vertical_centered(|ui| {
                                         ui.add_space(14.0);
-                                        ui.label(RichText::new("Nenhum preset corresponde à pesquisa").strong());
-                                        ui.label(RichText::new(
-                                            if total_presets == 0 {
-                                                "Nenhum preset foi indexado nesta instalação."
-                                            } else {
-                                                "Limpe ou altere o texto da pesquisa para ver outros presets."
-                                            }
-                                        ).size(10.0).color(MUTED));
+                                        ui.label(RichText::new(if !installation_detected {
+                                            "Instalação do Assetto Corsa não conectada"
+                                        } else if total_presets == 0 {
+                                            "Nenhum preset de clima encontrado"
+                                        } else {
+                                            "Nenhum preset corresponde à pesquisa"
+                                        }).strong());
+                                        ui.label(RichText::new(if !installation_detected {
+                                            "Conecte a pasta do jogo para consultar os presets instalados."
+                                        } else if total_presets == 0 {
+                                            "Não foram encontrados diretórios em content/weather ou extension/weather."
+                                        } else {
+                                            "Limpe ou altere o texto da pesquisa para ver outros presets."
+                                        }).size(10.0).color(MUTED));
                                         ui.add_space(14.0);
                                     });
                                 } else {
