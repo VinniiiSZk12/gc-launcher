@@ -4083,7 +4083,7 @@ impl eframe::App for GcLauncherApp {
                     }
                     let (items, selected_index): (&[&str], usize) = match self.page {
                         Page::Drive => (&["Quick"], 0),
-                        Page::Cars | Page::Tracks | Page::Weather | Page::Apps | Page::Downloads => (
+                        Page::Cars | Page::Tracks => (
                             &["Cars", "Tracks", "Weather", "Apps", "Downloads", "Installed"],
                             match self.page {
                                 Page::Cars => 0,
@@ -4102,7 +4102,7 @@ impl eframe::App for GcLauncherApp {
                             &["Weather", "WeatherFX", "RainFX", "Pure / Sol"],
                             self.weather_tab.min(3),
                         ),
-                        Page::Showrooms => (&["Installed"], 0),
+                        Page::Showrooms => (&["Showrooms"], 0),
                         Page::Apps => (
                             &["Python Apps", "Lua Apps", "Tools"],
                             self.apps_tab.min(2),
@@ -4154,7 +4154,7 @@ impl eframe::App for GcLauncherApp {
                         if ui.add(tab_button).clicked() {
                             match self.page {
                                 Page::Drive => {}
-                                Page::Cars | Page::Tracks | Page::Weather | Page::Apps | Page::Downloads => {
+                                Page::Cars | Page::Tracks => {
                                     self.page = match index {
                                         0 => Page::Cars,
                                         1 => Page::Tracks,
