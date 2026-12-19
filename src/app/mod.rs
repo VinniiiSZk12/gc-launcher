@@ -2912,7 +2912,7 @@ impl GcLauncherApp {
                     }
                     SettingsPage::Developer=>{
                         ui.label(RichText::new("DIAGNÓSTICO").size(9.0).strong().color(ACCENT));
-                        info_row(ui,"Versão","0.1.0");info_row(ui,"Interface","egui / eframe");info_row(ui,"Plataforma","Windows / Wine");info_row(ui,"Instalação AC",if self.installation.is_some(){"Disponível"}else{"Ausente"});
+                        info_row(ui,"Versão",env!("CARGO_PKG_VERSION"));info_row(ui,"Interface","egui / eframe");info_row(ui,"Plataforma","Windows / Wine");info_row(ui,"Instalação AC",if self.installation.is_some(){"Disponível"}else{"Ausente"});
                         ui.separator();if ui.button("↻ Atualizar diagnóstico").clicked(){self.refresh_detection();}
                         ui.label(RichText::new("Logs locais, exportação de diagnóstico e relatório de compatibilidade serão adicionados nesta seção.").size(10.0).color(MUTED));
                     }
