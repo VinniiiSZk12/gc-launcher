@@ -120,7 +120,7 @@ fn parse_ini_percent(source: &str, key: &str, default: f32) -> f32 {
     ini_value(source, "LEVELS", key)
         .and_then(|value| value.parse::<f32>().ok())
         .filter(|value| value.is_finite())
-        .map(|value| value.clamp(0.0, 2.0) * 100.0)
+        .map(|value| (value.clamp(0.0, 2.0) * 100.0).round())
         .unwrap_or(default)
 }
 
