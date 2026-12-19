@@ -4077,12 +4077,8 @@ impl eframe::App for GcLauncherApp {
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.add_space(12.0);
-                    if self.page == Page::Drive {
-                        ui.label(RichText::new("SINGLE").size(9.0).strong().color(ACCENT));
-                        ui.separator();
-                    }
                     let (items, selected_index): (&[&str], usize) = match self.page {
-                        Page::Drive => (&["Quick"], 0),
+                        Page::Drive => (&["SINGLE"], 0),
                         Page::Cars | Page::Tracks => (
                             &["Cars", "Tracks", "Weather", "Apps", "Downloads", "Installed"],
                             match self.page {
@@ -4196,6 +4192,29 @@ impl eframe::App for GcLauncherApp {
                     });
                 });
             });
+        if self.page == Page::Drive {
+            egui::TopBottomPanel::top("drive_subtoolbar")
+                .exact_height(30.0)
+                .frame(egui::Frame::none().fill(BG).stroke(Stroke::new(1.0, BORDER)))
+                .show(ctx, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.add_space(12.0);
+                        let quick_tab = egui::Button::new(
+                            RichText::new("QUICK")
+                                .size(9.5)
+                                .strong()
+                                .color(ACCENT),
+                        )
+                        .fill(PANEL_ALT)
+                        .stroke(Stroke::new(1.0, ACCENT));
+                        ui.add(quick_tab);
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(RichText::new("SINGLE PLAYER").size(9.0).color(MUTED));
+                            ui.add_space(12.0);
+                        });
+                    });
+                });
+        }
         egui::TopBottomPanel::bottom("status_bar").exact_height(23.0).frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0,BORDER))).show(ctx,|ui|{ui.horizontal_centered(|ui|{let state_color = if self.running_game.is_some() || self.installation.is_some() {
                 GREEN
             } else {
