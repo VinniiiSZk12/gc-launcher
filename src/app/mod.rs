@@ -291,7 +291,7 @@ pub struct GcLauncherApp {
     settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_skin: String, selected_track: String, selected_layout: String, selected_showroom: String,
     drive_driver_name: String, drive_driver_nationality: String, drive_setup: String,
-    session: usize, show_advanced: bool,
+    session: usize, show_advanced: bool, show_disabled_content: bool,
     drive_abs_mode: u8, drive_tc_mode: u8, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     drive_ideal_line: bool, drive_auto_blip: bool, drive_stability_control: f32,
     drive_auto_brake: bool, drive_auto_shifter: bool, drive_slipstream: bool,
@@ -387,6 +387,7 @@ impl GcLauncherApp {
             drive_driver_nationality: saved_value("gc.drive_driver_nationality").unwrap_or_default(),
             drive_setup: saved_value("gc.drive_setup").unwrap_or_default(),
             show_advanced: saved_bool("gc.show_advanced", false),
+            show_disabled_content: saved_bool("gc.show_disabled_content", false),
             drive_abs_mode: saved_value("gc.drive_abs_mode").and_then(|value| value.parse::<u8>().ok())
                 .unwrap_or(if saved_bool("gc.enable_abs", false) { 1 } else { 0 }).min(2),
             drive_tc_mode: saved_value("gc.drive_tc_mode").and_then(|value| value.parse::<u8>().ok())
@@ -863,7 +864,7 @@ impl GcLauncherApp {
             self.refresh_detection();
         }
         ui.add_space(10.0);
-        let show_disabled = self.show_advanced;
+        let show_disabled = self.show_disabled_content;
         let mut toggle_disabled_visibility = false;
         let filter = if cars { &mut self.cars_filter } else { &mut self.tracks_filter };
         ui.horizontal(|ui| {
@@ -878,7 +879,7 @@ impl GcLauncherApp {
             });
         });
         if toggle_disabled_visibility {
-            self.show_advanced = !self.show_advanced;
+            self.show_disabled_content = !self.show_disabled_content;
         }
         ui.add_space(12.0);
         let count = self.installation.as_ref().map(|a| if cars { a.car_count } else { a.track_count }).unwrap_or(0);
@@ -897,13 +898,13 @@ impl GcLauncherApp {
                 || entry.id.to_lowercase().contains(&query);
             let selected_filter = if cars { self.cars_filter } else { self.tracks_filter };
             let matches_filter = match selected_filter {
-                0 => self.show_advanced || entry.enabled,
-                1 => entry.id.starts_with("ks_") && (self.show_advanced || entry.enabled),
-                2 => !entry.id.starts_with("ks_") && (self.show_advanced || entry.enabled),
+                0 => self.show_disabled_content || entry.enabled,
+                1 => entry.id.starts_with("ks_") && (self.show_disabled_content || entry.enabled),
+                2 => !entry.id.starts_with("ks_") && (self.show_disabled_content || entry.enabled),
                 3 => self.favorite_items.iter().any(|favorite| favorite == &entry.id)
-                    && (self.show_advanced || entry.enabled),
+                    && (self.show_disabled_content || entry.enabled),
                 4 => !entry.enabled,
-                _ => self.show_advanced || entry.enabled,
+                _ => self.show_disabled_content || entry.enabled,
             };
             matches_query && matches_filter
         }).collect();
@@ -2905,7 +2906,7 @@ impl GcLauncherApp {
                         ui.label(RichText::new("BIBLIOTECAS").size(9.0).strong().color(ACCENT));
                         for (name,path) in [("Carros","content/cars"),("Pistas","content/tracks"),("Apps","apps"),("Clima","weather"),("Showrooms","showroom")] {info_row(ui,name,path);}
                         ui.separator();
-                        ui.checkbox(&mut self.show_advanced, "Exibir conteúdo desativado");
+                        ui.checkbox(&mut self.show_disabled_content, "Exibir conteúdo desativado");
                         info_row(ui, "Pré-visualizações", "Ativas nas bibliotecas compatíveis");
                         ui.label(RichText::new("Cache, favoritos, tags e regras de organização serão configurados aqui.").size(10.0).color(MUTED));
                     }
@@ -3846,6 +3847,7 @@ impl eframe::App for GcLauncherApp {
         if let Ok(value) = serde_json::to_string(&self.drive_presets) { storage.set_string("gc.drive_presets", value); }
         storage.set_string("gc.selected_drive_preset", self.selected_drive_preset.map(|index| index.to_string()).unwrap_or_default());
         storage.set_string("gc.show_advanced", self.show_advanced.to_string());
+        storage.set_string("gc.show_disabled_content", self.show_disabled_content.to_string());
         storage.set_string("gc.ui_scale", self.ui_scale.to_string());
         storage.set_string("gc.enable_abs", (self.drive_abs_mode != 0).to_string());
         storage.set_string("gc.enable_tc", (self.drive_tc_mode != 0).to_string());
