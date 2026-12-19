@@ -2,6 +2,7 @@ use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2}
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::{Child, Command};
+use std::sync::{mpsc, Arc};
 use crate::core::ac_root::{self, AcInstallation};
 use crate::core::quick_drive::{self, CarDataRestore, Opponent as RaceOpponent, RaceIniRestore, SessionConfig};
 
@@ -287,7 +288,7 @@ struct QuickDrivePreset {
 enum DriveTab { Car, Track, Conditions, Opponents, Assists, Weather }
 
 pub struct GcLauncherApp {
-    installation: Option<AcInstallation>, cars_cache: Vec<crate::core::content::ContentEntry>, tracks_cache: Vec<crate::core::content::ContentEntry>, status: String, page: Page,
+    installation: Option<AcInstallation>, cars_cache: Arc<Vec<crate::core::content::ContentEntry>>, tracks_cache: Arc<Vec<crate::core::content::ContentEntry>>, status: String, page: Page,
     settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_skin: String, selected_track: String, selected_layout: String, selected_showroom: String,
     drive_driver_name: String, drive_driver_nationality: String, drive_setup: String,
@@ -319,7 +320,10 @@ pub struct GcLauncherApp {
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
     setup_cache: HashMap<String, Vec<String>>,
-    weather_options: Vec<String>,
+    weather_options: Arc<Vec<String>>,
+    preview_tx: mpsc::Sender<(PathBuf, Option<egui::ColorImage>)>,
+    preview_rx: mpsc::Receiver<(PathBuf, Option<egui::ColorImage>)>,
+    pending_previews: HashSet<PathBuf>,
     running_game: Option<Child>,
     race_ini_restore: Option<RaceIniRestore>,
     car_data_restore: Option<CarDataRestore>,
@@ -336,9 +340,12 @@ impl GcLauncherApp {
             crate::core::content::scan_cars(&ac.root.join("content").join("cars")),
             crate::core::content::scan_tracks(&ac.root.join("content").join("tracks")),
         )).unwrap_or_default();
-        let weather_options = installation.as_ref()
+        let cars_cache = Arc::new(cars_cache);
+        let tracks_cache = Arc::new(tracks_cache);
+        let weather_options = Arc::new(installation.as_ref()
             .map(|ac| scan_weather_options(&ac.root))
-            .unwrap_or_else(default_weather_options);
+            .unwrap_or_else(default_weather_options));
+        let (preview_tx, preview_rx) = mpsc::channel();
         let controls_preset_options = installation.as_ref()
             .map(|_| scan_controls_presets())
             .unwrap_or_default();
@@ -463,7 +470,7 @@ impl GcLauncherApp {
             selected_drive_preset,
             drive_preset_name,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(), setup_cache: HashMap::new(),
-            weather_options,
+            weather_options, preview_tx, preview_rx, pending_previews: HashSet::new(),
             running_game: None, race_ini_restore: None, car_data_restore: None,
         }
     }
@@ -472,15 +479,15 @@ impl GcLauncherApp {
         self.setup_cache.clear();
         self.installation = ac_root::detect();
         if let Some(installation) = &self.installation {
-            self.cars_cache = crate::core::content::scan_cars(&installation.root.join("content").join("cars"));
-            self.tracks_cache = crate::core::content::scan_tracks(&installation.root.join("content").join("tracks"));
+            self.cars_cache = Arc::new(crate::core::content::scan_cars(&installation.root.join("content").join("cars")));
+            self.tracks_cache = Arc::new(crate::core::content::scan_tracks(&installation.root.join("content").join("tracks")));
         } else {
-            self.cars_cache.clear();
-            self.tracks_cache.clear();
+            self.cars_cache = Arc::new(Vec::new());
+            self.tracks_cache = Arc::new(Vec::new());
         }
-        self.weather_options = self.installation.as_ref()
+        self.weather_options = Arc::new(self.installation.as_ref()
             .map(|installation| scan_weather_options(&installation.root))
-            .unwrap_or_else(default_weather_options);
+            .unwrap_or_else(default_weather_options));
         if !weather_option_available(&self.weather_options, &self.drive_weather) {
             self.drive_weather = self.weather_options.first().cloned().unwrap_or_else(|| "3_clear".into());
         }
@@ -1392,17 +1399,23 @@ impl GcLauncherApp {
         ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(37, 40, 45));
         ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER));
         if let Some(path) = path {
-            if !self.preview_textures.contains_key(path) && !self.preview_failures.contains(path) {
-                let decoded = image::ImageReader::open(path).ok().and_then(|reader| reader.decode().ok());
-                if let Some(image) = decoded {
-                    let image = image.thumbnail(640, 360).to_rgba8();
-                    let dimensions = [image.width() as usize, image.height() as usize];
-                    let color_image = egui::ColorImage::from_rgba_unmultiplied(dimensions, image.as_raw());
-                    let texture = ui.ctx().load_texture(path.to_string_lossy(), color_image, egui::TextureOptions::LINEAR);
-                    self.preview_textures.insert(path.clone(), texture);
-                } else {
-                    self.preview_failures.insert(path.clone());
-                }
+            if !self.preview_textures.contains_key(path)
+                && !self.preview_failures.contains(path)
+                && self.pending_previews.insert(path.clone())
+            {
+                let image_path = path.clone();
+                let sender = self.preview_tx.clone();
+                std::thread::spawn(move || {
+                    let decoded = image::ImageReader::open(&image_path)
+                        .ok()
+                        .and_then(|reader| reader.decode().ok())
+                        .map(|image| {
+                            let image = image.thumbnail(640, 360).to_rgba8();
+                            let dimensions = [image.width() as usize, image.height() as usize];
+                            egui::ColorImage::from_rgba_unmultiplied(dimensions, image.as_raw())
+                        });
+                    let _ = sender.send((image_path, decoded));
+                });
             }
             if let Some(texture) = self.preview_textures.get(path) {
                 let image_size = texture.size_vec2();
@@ -1858,7 +1871,7 @@ impl GcLauncherApp {
     }
 
     fn drive_page(&mut self, ui: &mut egui::Ui) {
-        let car_options = self.cars_cache.clone();
+        let car_options = Arc::clone(&self.cars_cache);
         let selected_track_for_setups = self.selected_track.clone();
         let mut setup_car_ids = self.drive_opponents_grid.iter()
             .map(|opponent| opponent.car_id.clone()).collect::<HashSet<_>>();
@@ -1868,8 +1881,8 @@ impl GcLauncherApp {
             let setups = self.cached_setups_for_car(&car_id, &selected_track_for_setups);
             opponent_setup_options.insert(car_id, setups);
         }
-        let track_options = self.tracks_cache.clone();
-        let weather_options = self.weather_options.clone();
+        let track_options = Arc::clone(&self.tracks_cache);
+        let weather_options = Arc::clone(&self.weather_options);
         let selected_car_id = self.selected_car.clone();
         let selected_track_id = self.selected_track.clone();
         let selected_car_entry = car_options.iter().find(|entry| entry.id == selected_car_id);
@@ -4002,6 +4015,19 @@ impl eframe::App for GcLauncherApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         ctx.set_zoom_factor(self.ui_scale.clamp(0.8, 1.4));
+        for (path, decoded) in self.preview_rx.try_iter() {
+            self.pending_previews.remove(&path);
+            if let Some(image) = decoded {
+                let texture = ctx.load_texture(
+                    path.to_string_lossy(),
+                    image,
+                    egui::TextureOptions::LINEAR,
+                );
+                self.preview_textures.insert(path, texture);
+            } else {
+                self.preview_failures.insert(path);
+            }
+        }
         let finished = match self.running_game.as_mut() {
             Some(child) => match child.try_wait() {
                 Ok(Some(status)) => Some(Ok(status)),
