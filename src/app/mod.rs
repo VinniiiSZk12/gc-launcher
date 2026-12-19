@@ -521,16 +521,59 @@ impl GcLauncherApp {
     }
 
     fn header(&self, ui: &mut egui::Ui, title: &str, subtitle: &str) {
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.heading(RichText::new(title).size(23.0).strong().color(TEXT));
-                ui.label(RichText::new(subtitle).size(12.0).color(MUTED));
+        egui::Frame::none()
+            .fill(PANEL)
+            .stroke(Stroke::new(1.0, BORDER))
+            .rounding(8.0)
+            .inner_margin(egui::Margin::symmetric(15.0, 12.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("▎")
+                            .size(31.0)
+                            .strong()
+                            .color(ACCENT),
+                    );
+                    ui.add_space(3.0);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new("GC LAUNCHER  /  WORKSPACE")
+                                .size(8.5)
+                                .strong()
+                                .color(ACCENT),
+                        );
+                        ui.add_space(2.0);
+                        ui.heading(
+                            RichText::new(title)
+                                .size(21.0)
+                                .strong()
+                                .color(TEXT),
+                        );
+                        ui.label(
+                            RichText::new(subtitle)
+                                .size(10.5)
+                                .color(MUTED),
+                        );
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        egui::Frame::none()
+                            .fill(PANEL_ALT)
+                            .stroke(Stroke::new(1.0, BORDER))
+                            .rounding(5.0)
+                            .inner_margin(egui::Margin::symmetric(9.0, 5.0))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new(format!("BUILD  {}", env!("CARGO_PKG_VERSION")))
+                                        .size(8.5)
+                                        .strong()
+                                        .monospace()
+                                        .color(MUTED),
+                                );
+                            });
+                    });
+                });
             });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new("ASSETTO CORSA  ·  0.1.0").size(10.0).color(MUTED));
-            });
-        });
-        ui.add_space(12.0); ui.separator(); ui.add_space(12.0);
+        ui.add_space(11.0);
     }
 
     fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
