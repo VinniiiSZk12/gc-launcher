@@ -325,6 +325,7 @@ pub struct GcLauncherApp {
     preview_tx: mpsc::Sender<(PathBuf, Option<egui::ColorImage>)>,
     preview_rx: mpsc::Receiver<(PathBuf, Option<egui::ColorImage>)>,
     pending_previews: HashSet<PathBuf>,
+    content_scan_rx: mpsc::Receiver<(Vec<crate::core::content::ContentEntry>, Vec<crate::core::content::ContentEntry>, Vec<String>, Vec<String>)>,
     running_game: Option<Child>,
     race_ini_restore: Option<RaceIniRestore>,
     car_data_restore: Option<CarDataRestore>,
@@ -337,19 +338,22 @@ impl GcLauncherApp {
             Some(found) => (Some(found), "Instalação do Assetto Corsa detectada".to_owned()),
             None => (None, "Assetto Corsa não detectado nesta pasta".to_owned()),
         };
-        let (cars_cache, tracks_cache) = installation.as_ref().map(|ac| (
-            crate::core::content::scan_cars(&ac.root.join("content").join("cars")),
-            crate::core::content::scan_tracks(&ac.root.join("content").join("tracks")),
-        )).unwrap_or_default();
-        let cars_cache = Arc::new(cars_cache);
-        let tracks_cache = Arc::new(tracks_cache);
-        let weather_options = Arc::new(installation.as_ref()
-            .map(|ac| scan_weather_options(&ac.root))
-            .unwrap_or_else(default_weather_options));
+        let (cars_cache, tracks_cache) = (Arc::new(Vec::new()), Arc::new(Vec::new()));
+        let weather_options = Arc::new(default_weather_options());
         let (preview_tx, preview_rx) = mpsc::channel();
-        let controls_preset_options = installation.as_ref()
-            .map(|_| scan_controls_presets())
-            .unwrap_or_default();
+        let (content_scan_tx, content_scan_rx) = mpsc::channel();
+        if let Some(found) = installation.as_ref() {
+            let root = found.root.clone();
+            let sender = content_scan_tx.clone();
+            std::thread::spawn(move || {
+                let cars = crate::core::content::scan_cars(&root.join("content").join("cars"));
+                let tracks = crate::core::content::scan_tracks(&root.join("content").join("tracks"));
+                let weather = scan_weather_options(&root);
+                let controls = scan_controls_presets();
+                let _ = sender.send((cars, tracks, weather, controls));
+            });
+        }
+        let controls_preset_options = Vec::new();
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(8);
         let drive_presets = saved_value("gc.drive_presets").and_then(|value| serde_json::from_str::<Vec<QuickDrivePreset>>(&value).ok()).unwrap_or_default();
@@ -471,7 +475,7 @@ impl GcLauncherApp {
             selected_drive_preset,
             drive_preset_name,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(), preview_path_cache: HashMap::new(), setup_cache: HashMap::new(),
-            weather_options, preview_tx, preview_rx, pending_previews: HashSet::new(),
+            weather_options, preview_tx, preview_rx, pending_previews: HashSet::new(), content_scan_rx,
             running_game: None, race_ini_restore: None, car_data_restore: None,
         }
     }
@@ -4033,6 +4037,21 @@ impl eframe::App for GcLauncherApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         ctx.set_zoom_factor(self.ui_scale.clamp(0.8, 1.4));
+        for (cars, tracks, weather, controls) in self.content_scan_rx.try_iter() {
+            self.cars_cache = Arc::new(cars);
+            self.tracks_cache = Arc::new(tracks);
+            let mut merged_weather = default_weather_options();
+            for option in weather {
+                if !merged_weather.iter().any(|known| known.eq_ignore_ascii_case(&option)) {
+                    merged_weather.push(option);
+                }
+            }
+            merged_weather.sort_by_key(|name| name.to_ascii_lowercase());
+            self.weather_options = Arc::new(merged_weather);
+            self.controls_preset_options = controls;
+            self.preview_path_cache.clear();
+            ctx.request_repaint();
+        }
         for (path, decoded) in self.preview_rx.try_iter() {
             self.pending_previews.remove(&path);
             if let Some(image) = decoded {
