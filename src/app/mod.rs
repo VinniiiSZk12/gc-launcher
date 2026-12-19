@@ -3003,7 +3003,7 @@ impl GcLauncherApp {
                                 info_row(ui, "Perfil ativo", "Padrão");
                                 info_row(ui, "Estado da sincronização", "Não configurada");
                                 ui.add_space(8.0);
-                                ui.label(RichText::new("As opções que ainda não possuem integração aparecem aqui como preferências visuais; elas não alteram arquivos do jogo.").size(9.5).color(MUTED));
+                                ui.label(RichText::new("Vídeo e áudio já podem ser aplicados aos arquivos do jogo com backup do original. As opções sem integração real continuam identificadas como preferências locais.").size(9.5).color(MUTED));
                             });
                         });
                     },
@@ -3177,7 +3177,7 @@ impl GcLauncherApp {
                                         }
                                     });
                                 ui.add_space(5.0);
-                                ui.label(RichText::new("As preferências são salvas no GC Launcher. A escrita em video.ini ainda não foi conectada.").size(9.5).color(MUTED));
+                                ui.label(RichText::new("As preferências são salvas no GC Launcher. Use “Aplicar vídeo” para gravar as opções compatíveis em video.ini; o arquivo original é preservado em backup.").size(9.5).color(MUTED));
                                 ui.add_space(7.0);
                                 if ui.button("Restaurar qualidade padrão").clicked() {
                                     self.video_antialiasing = "4x".into();
@@ -4553,7 +4553,7 @@ impl eframe::App for GcLauncherApp {
                 Page::Showrooms=>self.content_page(ui,"Showrooms","Ambientes de apresentação de veículos",&["Todos","Favoritos","Recentes"]),
                 Page::Apps=>self.content_page(ui,"Aplicativos","Aplicativos locais e extensões",&["Python","Lua","Ferramentas"]),
                 Page::Downloads=>self.content_page(ui,"Downloads","Transferências e instalações",&["Em andamento","Concluídos","Fila"]),
-                Page::About=>{self.header(ui,"Sobre o GC Launcher","Informações do projeto");Self::card(ui,|ui|{ui.heading("GC Launcher");ui.label("Versão 0.1.0 · Desenvolvimento inicial");ui.label("Launcher independente para Assetto Corsa, desenvolvido em Rust.");ui.label("Projeto não afiliado à Kunos Simulazioni ou ao Content Manager.");});}
+                Page::About=>{self.header(ui,"Sobre o GC Launcher","Informações do projeto");Self::card(ui,|ui|{ui.heading("GC Launcher");ui.label("Versão 0.1.0 · Build de desenvolvimento");ui.label("Launcher independente para Assetto Corsa, desenvolvido em Rust.");ui.label("Projeto não afiliado à Kunos Simulazioni ou ao Content Manager.");});}
             }});
         });
     }
