@@ -4051,8 +4051,12 @@ impl eframe::App for GcLauncherApp {
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.add_space(12.0);
+                    if self.page == Page::Drive {
+                        ui.label(RichText::new("SINGLE").size(9.0).strong().color(ACCENT));
+                        ui.separator();
+                    }
                     let (items, selected_index): (&[&str], usize) = match self.page {
-                        Page::Drive => (&["Quick Drive"], 0),
+                        Page::Drive => (&["Quick"], 0),
                         Page::Cars | Page::Tracks => (
                             &["Cars", "Tracks", "Content Manager"],
                             if self.page == Page::Cars { 0 } else { 1 },
