@@ -2,7 +2,7 @@ name: Build GC Launcher
 
 on:
   push:
-    branches: [main]
+    branches: [main, slint.tst]
   workflow_dispatch:
 
 permissions:
@@ -27,18 +27,21 @@ jobs:
         uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # pinned commit
 
       - name: Format Rust sources
-        run: cargo fmt --all
+        run: cargo fmt --all -- --check
 
-      - name: Compile release executable
-        run: cargo build --release --target x86_64-pc-windows-msvc
+      - name: Compile existing egui executable
+        run: cargo build --release --bin gc-launcher --target x86_64-pc-windows-msvc
+
+      - name: Compile Slint visual prototype
+        run: cargo build --release --bin gc-launcher-slint-test --target x86_64-pc-windows-msvc
 
       - name: Run unit tests
         run: cargo test --target x86_64-pc-windows-msvc
 
-      - name: Upload executable
+      - name: Upload Slint test executable
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: gc-launcher-windows-x64
-          path: target/x86_64-pc-windows-msvc/release/gc-launcher.exe
+          name: gc-launcher-slint-test-windows-x64
+          path: target/x86_64-pc-windows-msvc/release/gc-launcher-slint-test.exe
           if-no-files-found: error
           retention-days: 14
