@@ -2569,7 +2569,8 @@ impl GcLauncherApp {
                                     columns[3].label(RichText::new("RESTRICTOR").size(8.0).color(MUTED));
                                     columns[3].add(egui::Slider::new(&mut opponent.restrictor, 0.0..=100.0).show_value(true).suffix("%"));
                                     columns[4].label(RichText::new("SETUP").size(8.0).color(MUTED));
-                                    let setups = opponent_setup_options.get(&opponent.car_id).cloned().unwrap_or_default();
+                                    let setup_key = format!("{}/{}", opponent.car_id, self.drive_track);
+                                    let setups = self.setup_cache.get(&setup_key).cloned().unwrap_or_else(|| Arc::new(Vec::new()));
                                     egui::ComboBox::from_id_source(("qd_opponent_setup", index))
                                         .selected_text(if opponent.setup_id.is_empty() { "Default" } else { &opponent.setup_id })
                                         .width(columns[4].available_width())
