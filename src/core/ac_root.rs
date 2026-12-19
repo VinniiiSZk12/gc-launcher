@@ -24,18 +24,30 @@ fn looks_like_ac_root(path: &Path) -> Option<AcInstallation> {
         return None;
     }
 
-    let cars = content::scan_cars(&cars_dir);
-    let tracks = content::scan_tracks(&tracks_dir);
+    // Detection must stay cheap: full metadata/skin indexing runs on a
+    // background worker after the window is created.
+    let car_count = count_directories(&cars_dir);
+    let track_count = count_directories(&tracks_dir);
 
     Some(AcInstallation {
         root: path.to_path_buf(),
         executable,
-        car_count: cars.len(),
-        track_count: tracks.len(),
+        car_count,
+        track_count,
         has_csp: path.join("dwrite.dll").is_file()
             || path.join("extension").join("config").is_dir(),
         csp_version: read_csp_version(path),
     })
+}
+
+fn count_directories(path: &Path) -> usize {
+    std::fs::read_dir(path)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+        .count()
 }
 
 fn read_csp_version(root: &Path) -> Option<String> {
