@@ -531,6 +531,8 @@ impl GcLauncherApp {
         self.setup_cache.clear();
         self.preview_path_cache.clear();
         self.installation = ac_root::detect();
+        self.showroom_cache = Arc::new(Vec::new());
+        self.app_cache = Arc::new(Vec::new());
         if let Some(installation) = &self.installation {
             self.cars_cache = Arc::new(Vec::new());
             self.tracks_cache = Arc::new(Vec::new());
