@@ -911,8 +911,25 @@ impl GcLauncherApp {
         let mut toggle_disabled_visibility = false;
         let filter = if cars { &mut self.cars_filter } else { &mut self.tracks_filter };
         ui.horizontal(|ui| {
+            ui.label(RichText::new("FILTRAR").size(8.5).strong().color(MUTED));
+            ui.add_space(3.0);
             for (i, label) in ["Todos", "Oficiais", "Mods", "Favoritos", "Desativados"].iter().enumerate() {
-                if ui.selectable_label(*filter == i, *label).clicked() { *filter = i; }
+                let selected = *filter == i;
+                let button = egui::Button::new(
+                    RichText::new(*label)
+                        .size(9.5)
+                        .strong()
+                        .color(if selected { Color32::WHITE } else { MUTED }),
+                )
+                .fill(if selected { Color32::from_rgb(43, 83, 116) } else { PANEL })
+                .stroke(if selected {
+                    Stroke::new(1.0, ACCENT)
+                } else {
+                    Stroke::new(1.0, BORDER)
+                });
+                if ui.add(button).clicked() {
+                    *filter = i;
+                }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let label = if show_disabled { "Ocultar desativados" } else { "Mostrar desativados" };
