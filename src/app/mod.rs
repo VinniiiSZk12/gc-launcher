@@ -3022,6 +3022,7 @@ impl GcLauncherApp {
                             || name.to_ascii_lowercase().contains(&query)
                             || path.to_string_lossy().to_ascii_lowercase().contains(&query)
                     })
+                    .cloned()
                     .collect::<Vec<_>>();
                 let app_count = visible_apps.len();
                 let total_files = visible_apps.iter().map(|(_, _, _, count)| *count).sum::<usize>();
