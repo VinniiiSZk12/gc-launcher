@@ -1333,7 +1333,7 @@ impl GcLauncherApp {
                             if setups.is_empty() {
                                 ui.label(RichText::new("Nenhum setup local encontrado para este carro e pista.").size(9.0).color(MUTED));
                             } else {
-                                for setup in setups {
+                                for setup in setups.iter() {
                                     ui.horizontal(|ui| {
                                         ui.label(RichText::new("▤").color(ACCENT));
                                         ui.label(RichText::new(setup).size(10.0));
@@ -2569,7 +2569,7 @@ impl GcLauncherApp {
                                     columns[3].label(RichText::new("RESTRICTOR").size(8.0).color(MUTED));
                                     columns[3].add(egui::Slider::new(&mut opponent.restrictor, 0.0..=100.0).show_value(true).suffix("%"));
                                     columns[4].label(RichText::new("SETUP").size(8.0).color(MUTED));
-                                    let setup_key = format!("{}/{}", opponent.car_id, self.drive_track);
+                                    let setup_key = format!("{}/{}", opponent.car_id, self.selected_track);
                                     let setups = self.setup_cache.get(&setup_key).cloned().unwrap_or_else(|| Arc::new(Vec::new()));
                                     egui::ComboBox::from_id_source(("qd_opponent_setup", index))
                                         .selected_text(if opponent.setup_id.is_empty() { "Default" } else { &opponent.setup_id })
