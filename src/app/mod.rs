@@ -2576,7 +2576,7 @@ impl GcLauncherApp {
                                         .width(columns[4].available_width())
                                         .show_ui(&mut columns[4], |ui| {
                                             ui.selectable_value(&mut opponent.setup_id, String::new(), "Default");
-                                            for setup in setups {
+                                            for setup in setups.iter() {
                                                 ui.selectable_value(&mut opponent.setup_id, setup.clone(), setup);
                                             }
                                         });
