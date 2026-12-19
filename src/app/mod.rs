@@ -2978,45 +2978,128 @@ impl GcLauncherApp {
                 }
             }
             "Aplicativos" => {
-                ui.columns(3, |cols| {
-                    for (i, (name, desc, symbol, path)) in [
-                        ("Python apps", "Apps Python executados pelo jogo", "Py", "apps/python"),
-                        ("Lua apps", "Extensões e scripts Lua", "Lu", "apps/lua"),
-                        ("Ferramentas", "Utilitários auxiliares locais", "⚙", "apps"),
-                    ].iter().enumerate() {
-                        Self::card(&mut cols[i], |ui| {
-                            ui.label(RichText::new(*symbol).size(27.0).strong().color(ACCENT));
-                            ui.add_space(5.0);
-                            ui.label(RichText::new(*name).strong());
-                            ui.label(RichText::new(*desc).size(10.0).color(MUTED));
-                            ui.add_space(6.0);
-                            ui.label(RichText::new(*path).size(9.0).monospace().color(MUTED));
-                            let _ = ui.button("Abrir biblioteca");
-                        });
+                let installation_root = self.installation.as_ref().map(|installation| installation.root.clone());
+                let mut search_roots: Vec<(String, std::path::PathBuf)> = Vec::new();
+                if let Some(root) = &installation_root {
+                    match self.apps_tab {
+                        0 => search_roots.push(("Python".into(), root.join("apps").join("python"))),
+                        1 => {
+                            search_roots.push(("Lua".into(), root.join("apps").join("lua")));
+                            search_roots.push(("Lua".into(), root.join("extension").join("lua").join("apps")));
+                        }
+                        _ => search_roots.push(("Ferramenta".into(), root.join("apps"))),
                     }
+                }
+
+                let mut app_items: Vec<(String, String, std::path::PathBuf, usize)> = Vec::new();
+                for (kind, directory) in &search_roots {
+                    for entry in std::fs::read_dir(directory).ok().into_iter().flatten().filter_map(Result::ok) {
+                        if !entry.file_type().map(|file_type| file_type.is_dir()).unwrap_or(false) {
+                            continue;
+                        }
+                        let name = entry.file_name().to_string_lossy().into_owned();
+                        if self.apps_tab == 2 && matches!(name.to_ascii_lowercase().as_str(), "python" | "lua") {
+                            continue;
+                        }
+                        let path = entry.path();
+                        let file_count = std::fs::read_dir(&path)
+                            .ok()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Result::ok)
+                            .filter(|item| item.file_type().map(|kind| kind.is_file()).unwrap_or(false))
+                            .count();
+                        app_items.push((kind.clone(), name, path, file_count));
+                    }
+                }
+                app_items.sort_by_key(|(_, name, path, _)| {
+                    (name.to_ascii_lowercase(), path.to_string_lossy().to_ascii_lowercase())
+                });
+                let query = self.section_search.trim().to_ascii_lowercase();
+                let visible_apps = app_items.iter()
+                    .filter(|(_, name, path, _)| {
+                        query.is_empty()
+                            || name.to_ascii_lowercase().contains(&query)
+                            || path.to_string_lossy().to_ascii_lowercase().contains(&query)
+                    })
+                    .collect::<Vec<_>>();
+                let app_count = visible_apps.len();
+                let total_files = visible_apps.iter().map(|(_, _, _, count)| *count).sum::<usize>();
+
+                ui.columns(3, |cols| {
+                    Self::stat_card(&mut cols[0], "APLICATIVOS", &app_count.to_string(), "Pastas encontradas");
+                    Self::stat_card(&mut cols[1], "ARQUIVOS", &total_files.to_string(), "Arquivos no nível principal");
+                    Self::stat_card(&mut cols[2], "PESQUISA", if query.is_empty() { "Todas" } else { "Filtrada" }, "Biblioteca local");
                 });
                 ui.add_space(12.0);
-                ui.columns(2, |cols| {
-                    Self::card(&mut cols[0], |ui| {
-                        ui.heading(RichText::new("Aplicativos detectados").size(15.0));
-                        ui.separator();
+
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(match self.apps_tab {
+                        0 => "APLICATIVOS PYTHON",
+                        1 => "APLICATIVOS LUA",
+                        _ => "FERRAMENTAS LOCAIS",
+                    }).size(9.0).strong().color(ACCENT));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new(format!("{app_count} ENCONTRADOS")).size(9.0).color(MUTED));
+                    });
+                });
+                ui.add_space(8.0);
+
+                if visible_apps.is_empty() {
+                    Self::card(ui, |ui| {
                         ui.vertical_centered(|ui| {
-                            ui.add_space(16.0);
-                            ui.label(RichText::new("▧").size(32.0).color(ACCENT));
-                            ui.label(RichText::new("Aguardando indexação").strong());
-                            ui.label(RichText::new("Os apps encontrados na instalação serão listados aqui.").size(10.0).color(MUTED));
-                            ui.add_space(16.0);
+                            ui.add_space(20.0);
+                            ui.label(RichText::new("▧").size(34.0).color(MUTED));
+                            ui.heading(RichText::new(if installation_root.is_some() {
+                                if query.is_empty() { "Nenhum aplicativo encontrado" } else { "Nenhum resultado para esta pesquisa" }
+                            } else {
+                                "Instalação não conectada"
+                            }).size(15.0));
+                            ui.label(RichText::new(if installation_root.is_some() {
+                                "Esta pasta não contém diretórios de aplicativos reconhecidos."
+                            } else {
+                                "Conecte o Assetto Corsa para indexar os aplicativos instalados."
+                            }).size(10.0).color(MUTED));
+                            ui.add_space(8.0);
+                            for (_, directory) in &search_roots {
+                                ui.label(RichText::new(directory.display().to_string()).size(8.5).monospace().color(MUTED));
+                            }
+                            ui.add_space(15.0);
                         });
                     });
-                    Self::card(&mut cols[1], |ui| {
-                        ui.heading(RichText::new("Compatibilidade").size(15.0));
-                        ui.separator();
-                        info_row(ui, "Python apps", "Requer suporte do Assetto Corsa");
-                        info_row(ui, "Lua apps", "Requer CSP para extensões compatíveis");
-                        info_row(ui, "Execução externa", "Desativada");
-                        ui.add_space(8.0);
-                        ui.label(RichText::new("O launcher não executará scripts ou binários desconhecidos automaticamente.").size(10.0).color(MUTED));
+                } else {
+                    ui.columns(3, |columns| {
+                        for (index, (kind, name, path, file_count)) in visible_apps.iter().enumerate() {
+                            Self::card(&mut columns[index % 3], |ui| {
+                                ui.set_min_height(130.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new(if kind == "Python" { "Py" } else if kind == "Lua" { "Lu" } else { "⚙" })
+                                        .size(22.0).strong().color(ACCENT));
+                                    ui.vertical(|ui| {
+                                        ui.label(RichText::new(name).strong().size(11.0).color(TEXT));
+                                        ui.label(RichText::new(kind).size(9.0).color(MUTED));
+                                    });
+                                });
+                                ui.add_space(8.0);
+                                info_row(ui, "Arquivos", &file_count.to_string());
+                                ui.label(RichText::new(path.display().to_string()).size(8.5).monospace().color(MUTED));
+                            });
+                            columns[index % 3].add_space(8.0);
+                        }
                     });
+                }
+
+                ui.add_space(12.0);
+                Self::card(ui, |ui| {
+                    ui.heading(RichText::new("Compatibilidade e segurança").size(14.0));
+                    ui.separator();
+                    ui.columns(3, |cols| {
+                        info_row(&mut cols[0], "Python", "Apps locais listados");
+                        info_row(&mut cols[1], "Lua", "Caminhos comuns verificados");
+                        info_row(&mut cols[2], "Execução", "Não iniciada pelo launcher");
+                    });
+                    ui.add_space(7.0);
+                    ui.label(RichText::new("O GC Launcher apenas indexa e apresenta as pastas encontradas. Ele não executa scripts desconhecidos nem altera os arquivos dos aplicativos.").size(10.0).color(MUTED));
                 });
             }
             "Downloads" => {
