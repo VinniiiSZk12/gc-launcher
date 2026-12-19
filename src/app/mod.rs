@@ -3712,62 +3712,62 @@ impl GcLauncherApp {
                 });
             }
             "Downloads" => {
+                ui.label(RichText::new("GC LAUNCHER  /  TRANSFERÊNCIAS").size(9.0).strong().color(ACCENT));
+                ui.heading(RichText::new("Downloads").size(23.0).strong().color(TEXT));
+                ui.label(RichText::new("Fila de importação, downloads e instalação de conteúdo.").size(10.5).color(MUTED));
+                ui.add_space(12.0);
+
                 ui.columns(3, |cols| {
-                    Self::stat_card(&mut cols[0], "EM ANDAMENTO", "0", "Transferências ativas");
-                    Self::stat_card(&mut cols[1], "CONCLUÍDOS", "0", "Nesta sessão");
-                    Self::stat_card(&mut cols[2], "FILA", "0", "Aguardando");
+                    Self::stat_card(&mut cols[0], "EM ANDAMENTO", "0", "Sem transferências ativas");
+                    Self::stat_card(&mut cols[1], "CONCLUÍDOS", "0", "Nenhuma tarefa nesta sessão");
+                    Self::stat_card(&mut cols[2], "FILA", "0", "Nenhum pacote aguardando");
                 });
                 ui.add_space(12.0);
-                ui.columns(2, |cols| {
-                    Self::card(&mut cols[0], |ui| {
-                        ui.heading(RichText::new("Fila de transferências").size(15.0));
-                        ui.separator();
-                        ui.vertical_centered(|ui| {
-                            ui.add_space(14.0);
-                            ui.label(RichText::new("⇩").size(34.0).color(ACCENT));
-                            ui.label(RichText::new("Nenhuma transferência ativa").strong());
-                            ui.label(RichText::new("Downloads iniciados pelo gerenciador aparecerão nesta fila.").size(10.0).color(MUTED));
-                            ui.add_space(14.0);
+
+                Self::card(ui, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(24.0);
+                        ui.label(RichText::new("⇩").size(48.0).strong().color(ACCENT));
+                        ui.add_space(5.0);
+                        ui.heading(RichText::new("Sua fila está vazia").size(18.0).strong());
+                        ui.label(RichText::new("Quando a importação de pacotes e o gerenciador de downloads forem conectados, as tarefas aparecerão aqui com progresso, velocidade e destino.").size(10.0).color(MUTED));
+                        ui.add_space(14.0);
+                        ui.horizontal(|ui| {
+                            if ui.button("▦  Ver conteúdo instalado").clicked() {
+                                self.page = Page::Content;
+                                self.content_tab = 0;
+                                self.section_search.clear();
+                            }
+                            if ui.button("▣  Explorar carros").clicked() {
+                                self.page = Page::Cars;
+                            }
                         });
-                        ui.separator();
-                        info_row(ui, "Velocidade", "—");
-                        info_row(ui, "Dados recebidos", "—");
-                        info_row(ui, "Destino temporário", "Não configurado");
+                        ui.add_space(24.0);
+                    });
+                });
+                ui.add_space(12.0);
+
+                ui.label(RichText::new("ESTADO DOS SERVIÇOS").size(9.0).strong().color(MUTED));
+                ui.add_space(7.0);
+                ui.columns(3, |cols| {
+                    Self::card(&mut cols[0], |ui| {
+                        ui.label(RichText::new("DOWNLOADS REMOTOS").size(8.5).strong().color(ACCENT));
+                        ui.add_space(5.0);
+                        ui.label(RichText::new("Não configurado").strong().size(12.0));
+                        ui.label(RichText::new("Nenhuma fonte ou repositório remoto foi definido.").size(9.0).color(MUTED));
                     });
                     Self::card(&mut cols[1], |ui| {
-                        ui.heading(RichText::new("Instalações recentes").size(15.0));
-                        ui.separator();
-                        for (icon, title, detail) in [
-                            ("▣", "Pacotes de carros", "Nenhuma instalação registrada"),
-                            ("▤", "Pistas e layouts", "Nenhuma instalação registrada"),
-                            ("☁", "Clima e filtros", "Nenhuma instalação registrada"),
-                            ("⚙", "Extensões", "Nenhuma instalação registrada"),
-                        ] {
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(icon).size(18.0).color(ACCENT));
-                                ui.vertical(|ui| {
-                                    ui.label(RichText::new(title).strong());
-                                    ui.label(RichText::new(detail).size(10.0).color(MUTED));
-                                });
-                            });
-                            ui.add_space(8.0);
-                        }
+                        ui.label(RichText::new("IMPORTAÇÃO LOCAL").size(8.5).strong().color(ACCENT));
+                        ui.add_space(5.0);
+                        ui.label(RichText::new("Em desenvolvimento").strong().size(12.0));
+                        ui.label(RichText::new("Seleção e inspeção segura de ZIP, 7z e pastas ainda não estão disponíveis.").size(9.0).color(MUTED));
                     });
-                });
-                ui.add_space(12.0);
-                Self::card(ui, |ui| {
-                    ui.heading(RichText::new("Gerenciamento de tarefas").size(15.0));
-                    ui.separator();
-                    ui.horizontal(|ui| {
-                        let _ = ui.add_enabled(false, egui::Button::new("Pausar tudo"));
-                        let _ = ui.add_enabled(false, egui::Button::new("Retomar tudo"));
-                        let _ = ui.add_enabled(false, egui::Button::new("Limpar concluídos"));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(RichText::new("CONTROLES INDISPONÍVEIS NESTA VERSÃO").size(9.0).color(MUTED));
-                        });
+                    Self::card(&mut cols[2], |ui| {
+                        ui.label(RichText::new("INSTALAÇÃO").size(8.5).strong().color(ACCENT));
+                        ui.add_space(5.0);
+                        ui.label(RichText::new("Não iniciada").strong().size(12.0));
+                        ui.label(RichText::new("O instalador transacional e o registro de histórico ainda não foram conectados.").size(9.0).color(MUTED));
                     });
-                    ui.add_space(5.0);
-                    ui.label(RichText::new("A fila real exigirá downloads em segundo plano, validação de arquivos, retomada segura e integração com o instalador.").size(10.0).color(MUTED));
                 });
             }
             _ => {
