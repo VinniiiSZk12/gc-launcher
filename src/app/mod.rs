@@ -2652,6 +2652,12 @@ impl GcLauncherApp {
                                         }
                                     });
                                 ui.label(RichText::new("Resolução preferida para a futura gravação em video.ini.").size(9.0).color(MUTED));
+                                ui.add_space(7.0);
+                                if ui.button("Restaurar tela padrão").clicked() {
+                                    self.fullscreen = false;
+                                    self.vsync = true;
+                                    self.video_resolution = "1600 × 900".into();
+                                }
                             });
                             Self::card(&mut cols[1], |ui| {
                                 ui.label(RichText::new("QUALIDADE GRÁFICA").size(9.0).strong().color(ACCENT));
@@ -2690,6 +2696,13 @@ impl GcLauncherApp {
                                     });
                                 ui.add_space(5.0);
                                 ui.label(RichText::new("As preferências são salvas no GC Launcher. A escrita em video.ini ainda não foi conectada.").size(9.5).color(MUTED));
+                                ui.add_space(7.0);
+                                if ui.button("Restaurar qualidade padrão").clicked() {
+                                    self.video_antialiasing = "4x".into();
+                                    self.video_anisotropic = "8x".into();
+                                    self.video_reflections = "Médio".into();
+                                    self.video_shadows = "Médio".into();
+                                }
                             });
                         });
                     },
@@ -2708,6 +2721,14 @@ impl GcLauncherApp {
                                 ui.add(egui::Slider::new(&mut self.audio_environment_volume, 0.0..=100.0).show_value(false));
                                 ui.label(RichText::new(format!("Interface · {:.0}%", self.audio_interface_volume)).size(10.0).color(MUTED));
                                 ui.add(egui::Slider::new(&mut self.audio_interface_volume, 0.0..=100.0).show_value(false));
+                                ui.add_space(7.0);
+                                if ui.button("Restaurar níveis padrão").clicked() {
+                                    self.audio_master_volume = 80.0;
+                                    self.audio_engine_volume = 85.0;
+                                    self.audio_tyre_volume = 75.0;
+                                    self.audio_environment_volume = 70.0;
+                                    self.audio_interface_volume = 65.0;
+                                }
                             });
                             Self::card(&mut cols[1], |ui| {
                                 ui.label(RichText::new("DISPOSITIVO DE SAÍDA").size(9.0).strong().color(ACCENT));
@@ -2725,6 +2746,10 @@ impl GcLauncherApp {
                                 info_row(ui, "Perfis adicionais", "Não configurados");
                                 ui.add_space(8.0);
                                 ui.label(RichText::new("Os níveis e a saída são preferências locais salvas pelo GC Launcher. Eles ainda não alteram audio.ini nem o dispositivo ativo do Windows/Wine.").size(9.5).color(MUTED));
+                                ui.add_space(7.0);
+                                if ui.button("Restaurar saída padrão").clicked() {
+                                    self.audio_output = "Padrão do sistema".into();
+                                }
                             });
                         });
                     },
