@@ -4074,7 +4074,20 @@ impl eframe::App for GcLauncherApp {
                     };
 
                     for (index, label) in items.iter().enumerate() {
-                        if ui.selectable_label(index == selected_index, *label).clicked() {
+                        let active = index == selected_index;
+                        let tab_button = egui::Button::new(
+                            RichText::new(*label)
+                                .size(9.5)
+                                .strong()
+                                .color(if active { ACCENT } else { MUTED }),
+                        )
+                        .fill(if active { PANEL_ALT } else { Color32::TRANSPARENT })
+                        .stroke(if active {
+                            Stroke::new(1.0, ACCENT)
+                        } else {
+                            Stroke::NONE
+                        });
+                        if ui.add(tab_button).clicked() {
                             match self.page {
                                 Page::Drive => {}
                                 Page::Cars | Page::Tracks => match index {
