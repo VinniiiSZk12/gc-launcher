@@ -2678,6 +2678,7 @@ impl GcLauncherApp {
                                     || desc.to_ascii_lowercase().contains(&query)
                                     || path.to_ascii_lowercase().contains(&query)
                             })
+                            .cloned()
                             .collect::<Vec<_>>();
 
                         ui.columns(2, |cols| {
