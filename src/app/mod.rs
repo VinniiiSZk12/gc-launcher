@@ -1623,10 +1623,12 @@ impl GcLauncherApp {
         }
         let track_options = self.tracks_cache.clone();
         let weather_options = self.weather_options.clone();
-        let selected_car_entry = car_options.iter().find(|entry| entry.id == self.selected_car);
-        let selected_track_entry = track_options.iter().find(|entry| entry.id == self.selected_track);
-        let car_name = selected_car_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_car.clone());
-        let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| self.selected_track.clone());
+        let selected_car_id = self.selected_car.clone();
+        let selected_track_id = self.selected_track.clone();
+        let selected_car_entry = car_options.iter().find(|entry| entry.id == selected_car_id);
+        let selected_track_entry = track_options.iter().find(|entry| entry.id == selected_track_id);
+        let car_name = selected_car_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| selected_car_id.clone());
+        let track_name = selected_track_entry.map(|entry| entry.name.clone()).unwrap_or_else(|| selected_track_id.clone());
         let car_skins = selected_car_entry.map(|entry| entry.variants.clone()).unwrap_or_default();
         let selected_setup_car = self.selected_car.clone();
         let setup_options = self.cached_setups_for_car(&selected_setup_car, &selected_track_for_setups);
@@ -2532,7 +2534,7 @@ impl GcLauncherApp {
             .filter(|entry| !entry.enabled).count();
         let active_count = installed_count.saturating_sub(disabled_count);
         self.header(ui, title, subtitle);
-        let mut active_tab = match title {
+        let active_tab = match title {
             "Clima" => self.weather_tab,
             "Showrooms" => self.showroom_tab,
             "Aplicativos" => self.apps_tab,
@@ -2744,11 +2746,31 @@ impl GcLauncherApp {
                     Self::card(&mut cols[1], |ui| {
                         ui.heading(RichText::new("Condições da sessão").size(15.0));
                         ui.separator();
+                        let time_label = if self.drive_random_time {
+                            "Aleatório".to_owned()
+                        } else {
+                            format!("{:02.0}:00", self.drive_time.floor())
+                        };
+                        let ambient_temperature_label = if self.drive_random_temperature {
+                            "Aleatória".to_owned()
+                        } else {
+                            format!("{:.0} °C", self.drive_temperature)
+                        };
+                        let road_temperature_label = if self.drive_custom_road_temperature {
+                            format!("{:.0} °C", self.drive_road_temperature)
+                        } else {
+                            "Automática".to_owned()
+                        };
+                        let wind_label = if self.drive_random_wind_speed {
+                            "Variável".to_owned()
+                        } else {
+                            format!("{:.0} km/h", self.drive_wind_speed)
+                        };
                         info_row(ui, "Preset", weather_label(&self.drive_weather));
-                        info_row(ui, "Horário", if self.drive_random_time { "Aleatório" } else { &format!("{:02.0}:00", self.drive_time.floor()) });
-                        info_row(ui, "Temperatura ambiente", if self.drive_random_temperature { "Aleatória" } else { &format!("{:.0} °C", self.drive_temperature) });
-                        info_row(ui, "Temperatura da pista", if self.drive_custom_road_temperature { &format!("{:.0} °C", self.drive_road_temperature) } else { "Automática" });
-                        info_row(ui, "Vento", if self.drive_random_wind_speed { "Variável" } else { &format!("{:.0} km/h", self.drive_wind_speed) });
+                        info_row(ui, "Horário", &time_label);
+                        info_row(ui, "Temperatura ambiente", &ambient_temperature_label);
+                        info_row(ui, "Temperatura da pista", &road_temperature_label);
+                        info_row(ui, "Vento", &wind_label);
                         info_row(ui, "Estado da pista", &self.drive_track_state);
                         ui.add_space(10.0);
                         ui.label(RichText::new("As condições exibidas são as atualmente selecionadas para o Quick Drive.").size(9.5).color(MUTED));
