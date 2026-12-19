@@ -80,6 +80,53 @@ pub fn scan_tracks(root: &Path) -> Vec<ContentEntry> {
     scan(root, ContentKind::Track)
 }
 
+/// Enable or disable a car/track directory using Assetto Corsa's "-off" suffix.
+/// The identifier must be one plain directory name; paths and traversal are rejected.
+pub fn set_enabled(root: &Path, id: &str, enabled: bool) -> Result<(), String> {
+    use std::path::Component;
+
+    let mut components = Path::new(id).components();
+    let valid_id = matches!(components.next(), Some(Component::Normal(_)))
+        && components.next().is_none()
+        && !id.trim().is_empty()
+        && !id.eq(".")
+        && !id.eq("..")
+        && !id.to_ascii_lowercase().ends_with("-off");
+    if !valid_id {
+        return Err("Identificador de conteúdo inválido.".to_owned());
+    }
+
+    let active_path = root.join(id);
+    let disabled_path = root.join(format!("{id}-off"));
+    let (source, destination) = if enabled {
+        if active_path.is_dir() {
+            return Ok(());
+        }
+        if !disabled_path.is_dir() {
+            return Err(format!("Conteúdo desativado não encontrado: {}", disabled_path.display()));
+        }
+        if active_path.exists() {
+            return Err(format!("O destino já existe: {}", active_path.display()));
+        }
+        (&disabled_path, &active_path)
+    } else {
+        if disabled_path.is_dir() {
+            return Ok(());
+        }
+        if !active_path.is_dir() {
+            return Err(format!("Conteúdo ativo não encontrado: {}", active_path.display()));
+        }
+        if disabled_path.exists() {
+            return Err(format!("O destino já existe: {}", disabled_path.display()));
+        }
+        (&active_path, &disabled_path)
+    };
+
+    std::fs::rename(source, destination)
+        .map_err(|error| format!("Não foi possível renomear o diretório: {error}"))
+}
+
+
 fn scan(root: &Path, kind: ContentKind) -> Vec<ContentEntry> {
     let mut entries = fs::read_dir(root)
         .ok()
@@ -177,6 +224,36 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn set_enabled_moves_content_between_active_and_disabled_names() {
+        let temp = TestDirectory::new();
+        let active = temp.0.join("sample_car");
+        fs::create_dir_all(&active).unwrap();
+        fs::write(active.join("data.acd"), b"car-data").unwrap();
+
+        set_enabled(&temp.0, "sample_car", false).unwrap();
+        let disabled = temp.0.join("sample_car-off");
+        assert!(disabled.is_dir());
+        assert_eq!(fs::read(disabled.join("data.acd")).unwrap(), b"car-data");
+
+        set_enabled(&temp.0, "sample_car", true).unwrap();
+        assert!(active.is_dir());
+        assert!(!disabled.exists());
+    }
+
+    #[test]
+    fn set_enabled_rejects_paths_and_conflicting_destinations() {
+        let temp = TestDirectory::new();
+        assert!(set_enabled(&temp.0, "../outside", false).is_err());
+        assert!(set_enabled(&temp.0, "nested/car", false).is_err());
+        assert!(set_enabled(&temp.0, "sample_car", false).is_err());
+
+        fs::create_dir_all(temp.0.join("sample_car")).unwrap();
+        fs::create_dir_all(temp.0.join("sample_car-off")).unwrap();
+        assert!(set_enabled(&temp.0, "sample_car", false).is_err());
+        assert!(set_enabled(&temp.0, "sample_car", true).is_ok());
     }
 
     #[test]
