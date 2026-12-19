@@ -951,9 +951,9 @@ impl GcLauncherApp {
         ui.add_space(12.0);
         let count = self.installation.as_ref().map(|a| if cars { a.car_count } else { a.track_count }).unwrap_or(0);
         let examples: Vec<crate::core::content::ContentEntry> = if cars {
-            self.cars_cache.clone()
+            self.cars_cache.as_ref().clone()
         } else {
-            self.tracks_cache.clone()
+            self.tracks_cache.as_ref().clone()
         };
         let query = (if cars { self.cars_search.trim() } else { self.tracks_search.trim() }).to_lowercase();
         let mut visible: Vec<_> = examples.iter().filter(|entry| {
@@ -1405,6 +1405,7 @@ impl GcLauncherApp {
             {
                 let image_path = path.clone();
                 let sender = self.preview_tx.clone();
+                let repaint_ctx = ui.ctx().clone();
                 std::thread::spawn(move || {
                     let decoded = image::ImageReader::open(&image_path)
                         .ok()
@@ -1415,6 +1416,7 @@ impl GcLauncherApp {
                             egui::ColorImage::from_rgba_unmultiplied(dimensions, image.as_raw())
                         });
                     let _ = sender.send((image_path, decoded));
+                    repaint_ctx.request_repaint();
                 });
             }
             if let Some(texture) = self.preview_textures.get(path) {
