@@ -2139,9 +2139,16 @@ impl GcLauncherApp {
                         ui.label(RichText::new("No presets in cfg/controllers").size(9.0).color(MUTED));
                     }
                 });
-                ui.checkbox(&mut self.drive_use_custom_data, "Use unpacked data if available");
-                ui.checkbox(&mut self.drive_extended_physics, "Use extended physics")
-                    .on_hover_text("Requires active CSP and unpacked data for the selected car. The car.ini change is backed up and restored after the game closes.");
+                egui::CollapsingHeader::new(
+                    RichText::new("EMULATOR / CSP OPTIONS").size(8.5).strong().color(MUTED),
+                )
+                .id_source("qd_emulator_options")
+                .default_open(false)
+                .show(ui, |ui| {
+                    ui.checkbox(&mut self.drive_use_custom_data, "Use unpacked data if available");
+                    ui.checkbox(&mut self.drive_extended_physics, "Use extended physics")
+                        .on_hover_text("Requires active CSP and unpacked data for the selected car. The car.ini change is backed up and restored after the game closes.");
+                });
                 ui.add_space(12.0);
                 ui.separator();
                 ui.add_space(8.0);
