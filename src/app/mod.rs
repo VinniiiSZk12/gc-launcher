@@ -3587,15 +3587,19 @@ impl GcLauncherApp {
                         ui.vertical_centered(|ui| {
                             ui.add_space(20.0);
                             ui.label(RichText::new("▧").size(34.0).color(MUTED));
-                            ui.heading(RichText::new(if installation_root.is_some() {
-                                if query.is_empty() { "Nenhum aplicativo encontrado" } else { "Nenhum resultado para esta pesquisa" }
-                            } else {
+                            ui.heading(RichText::new(if installation_root.is_none() {
                                 "Instalação não conectada"
+                            } else if app_items.is_empty() && query.is_empty() {
+                                "Nenhum aplicativo encontrado"
+                            } else {
+                                "Nenhum resultado para esta pesquisa"
                             }).size(15.0));
-                            ui.label(RichText::new(if installation_root.is_some() {
+                            ui.label(RichText::new(if installation_root.is_none() {
+                                "Conecte o Assetto Corsa para indexar os aplicativos instalados."
+                            } else if app_items.is_empty() && query.is_empty() {
                                 "Esta pasta não contém diretórios de aplicativos reconhecidos."
                             } else {
-                                "Conecte o Assetto Corsa para indexar os aplicativos instalados."
+                                "Limpe ou altere a pesquisa para ver outros aplicativos."
                             }).size(10.0).color(MUTED));
                             ui.add_space(8.0);
                             for (_, directory) in &search_roots {
