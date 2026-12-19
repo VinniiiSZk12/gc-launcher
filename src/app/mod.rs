@@ -3634,25 +3634,7 @@ impl GcLauncherApp {
                 }
             }
             "Showrooms" => {
-                let showroom_entries = self.installation.as_ref().map(|installation| {
-                    let root = installation.root.join("content").join("showroom");
-                    std::fs::read_dir(&root)
-                        .ok()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(Result::ok)
-                        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
-                        .map(|entry| {
-                            let path = entry.path();
-                            let name = entry.file_name().to_string_lossy().into_owned();
-                            let preview = ["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "image.png", "image.jpg"]
-                                .iter()
-                                .map(|file| path.join(file))
-                                .find(|candidate| candidate.is_file());
-                            (name, path, preview)
-                        })
-                        .collect::<Vec<_>>()
-                }).unwrap_or_default();
+                let showroom_entries = Arc::clone(&self.showroom_cache);
                 let showroom_count = showroom_entries.len();
                 let query = self.section_search.trim().to_ascii_lowercase();
                 let visible_showrooms = showroom_entries.iter()
@@ -3776,44 +3758,21 @@ impl GcLauncherApp {
                         _ => search_roots.push(("Ferramenta".into(), root.join("apps"))),
                     }
                 }
-
-                let mut app_items: Vec<(String, String, std::path::PathBuf, usize, Option<std::path::PathBuf>)> = Vec::new();
-                for (kind, directory) in &search_roots {
-                    for entry in std::fs::read_dir(directory).ok().into_iter().flatten().filter_map(Result::ok) {
-                        if !entry.file_type().map(|file_type| file_type.is_dir()).unwrap_or(false) {
-                            continue;
-                        }
-                        let name = entry.file_name().to_string_lossy().into_owned();
-                        if self.apps_tab == 2 && matches!(name.to_ascii_lowercase().as_str(), "python" | "lua") {
-                            continue;
-                        }
-                        let path = entry.path();
-                        let file_count = std::fs::read_dir(&path)
-                            .ok()
-                            .into_iter()
-                            .flatten()
-                            .filter_map(Result::ok)
-                            .filter(|item| item.file_type().map(|kind| kind.is_file()).unwrap_or(false))
-                            .count();
-                        let preview = ["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "icon.png", "icon.jpg", "logo.png", "logo.jpg", "thumbnail.png"]
-                            .iter()
-                            .map(|file| path.join(file))
-                            .find(|candidate| candidate.is_file());
-                        app_items.push((kind.clone(), name, path, file_count, preview));
-                    }
-                }
-                app_items.sort_by_key(|(_, name, path, _, _)| {
-                    (name.to_ascii_lowercase(), path.to_string_lossy().to_ascii_lowercase())
-                });
                 let query = self.section_search.trim().to_ascii_lowercase();
-                let visible_apps = app_items.iter()
-                    .filter(|(_, name, path, _, _)| {
-                        query.is_empty()
+                let visible_apps = self.app_cache.iter()
+                    .filter(|(kind, name, path, _, _)| {
+                        let category_matches = match self.apps_tab {
+                            0 => kind == "Python",
+                            1 => kind == "Lua",
+                            _ => kind == "Ferramenta",
+                        };
+                        category_matches && (query.is_empty()
                             || name.to_ascii_lowercase().contains(&query)
-                            || path.to_string_lossy().to_ascii_lowercase().contains(&query)
+                            || path.to_string_lossy().to_ascii_lowercase().contains(&query))
                     })
                     .cloned()
                     .collect::<Vec<_>>();
+                let app_items = visible_apps.clone();
                 let app_count = visible_apps.len();
                 let total_files = visible_apps.iter().map(|(_, _, _, count, _)| *count).sum::<usize>();
 
