@@ -2958,11 +2958,12 @@ impl GcLauncherApp {
                         ui.separator();
                         if let Some((name, path, preview)) = selected {
                             ui.columns(2, |cols| {
+                                let preview_size = Vec2::new(cols[0].available_width(), 150.0);
                                 self.draw_content_preview(
                                     &mut cols[0],
                                     preview.as_ref(),
                                     "SHOWROOM PREVIEW",
-                                    Vec2::new(cols[0].available_width(), 150.0),
+                                    preview_size,
                                     Page::Showrooms,
                                 );
                                 info_row(&mut cols[1], "Showroom", name);
