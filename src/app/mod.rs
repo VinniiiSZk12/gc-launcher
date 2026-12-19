@@ -3139,6 +3139,20 @@ impl GcLauncherApp {
                 let manifest_path = installation_root.as_ref()
                     .map(|root| root.join("extension").join("config").join("data_manifest.ini"));
                 let manifest_exists = manifest_path.as_ref().is_some_and(|path| path.is_file());
+                let weather_entries = weather_items.iter().map(|name| {
+                    let preview = installation_root.as_ref().and_then(|root| {
+                        let folders = [
+                            root.join("content").join("weather").join(name),
+                            root.join("extension").join("weather").join(name),
+                        ];
+                        let directory = folders.into_iter().find(|path| path.is_dir())?;
+                        ["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "screenshot.png", "screenshot.jpg", "thumb.png"]
+                            .iter()
+                            .map(|file| directory.join(file))
+                            .find(|path| path.is_file())
+                    });
+                    (name.clone(), preview)
+                }).collect::<Vec<_>>();
 
                 match self.weather_tab {
                     0 => {
@@ -3179,30 +3193,49 @@ impl GcLauncherApp {
                                         ui.add_space(14.0);
                                     });
                                 } else {
-                                    for value in &weather_items {
-                                        let selected = self.drive_weather.eq_ignore_ascii_case(value);
-                                        let fill = if selected { Color32::from_rgb(38, 58, 75) } else { Color32::TRANSPARENT };
-                                        egui::Frame::none()
-                                            .fill(fill)
-                                            .rounding(5.0)
-                                            .inner_margin(egui::Margin::symmetric(8.0, 6.0))
-                                            .show(ui, |ui| {
-                                                ui.horizontal(|ui| {
-                                                    ui.vertical(|ui| {
-                                                        ui.label(RichText::new(weather_label(value)).strong().size(11.0).color(TEXT));
-                                                        ui.label(RichText::new(value).size(8.5).monospace().color(MUTED));
-                                                    });
-                                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                                        if ui.button(if selected { "✓ Selecionado" } else { "Usar preset" }).clicked() {
-                                                            self.drive_weather = value.clone();
-                                                            self.drive_random_weather = false;
-                                                            self.status_message = format!("Preset de clima selecionado: {}", weather_label(value));
-                                                        }
-                                                    });
+                                    ui.columns(2, |cards| {
+                                        for (index, (value, preview)) in weather_entries.iter().enumerate() {
+                                            let selected = self.drive_weather.eq_ignore_ascii_case(value);
+                                            let selected_fill = if selected {
+                                                Color32::from_rgb(35, 48, 61)
+                                            } else {
+                                                PANEL
+                                            };
+                                            let selected_stroke = if selected {
+                                                Stroke::new(1.2, ACCENT)
+                                            } else {
+                                                Stroke::new(1.0, BORDER)
+                                            };
+                                            egui::Frame::none()
+                                                .fill(selected_fill)
+                                                .stroke(selected_stroke)
+                                                .rounding(6.0)
+                                                .inner_margin(egui::Margin::same(7.0))
+                                                .show(&mut cards[index % 2], |ui| {
+                                                    ui.set_width(ui.available_width());
+                                                    self.draw_content_preview(
+                                                        ui,
+                                                        preview.as_ref(),
+                                                        "WEATHER PREVIEW",
+                                                        Vec2::new(ui.available_width(), 78.0),
+                                                        Page::Weather,
+                                                    );
+                                                    ui.add_space(5.0);
+                                                    ui.label(RichText::new(weather_label(value)).strong().size(10.5).color(TEXT));
+                                                    ui.label(RichText::new(value).size(8.0).monospace().color(MUTED));
+                                                    ui.add_space(4.0);
+                                                    if ui.add_sized(
+                                                        [ui.available_width(), 24.0],
+                                                        egui::Button::new(if selected { "✓  Selecionado" } else { "Usar preset" }),
+                                                    ).clicked() {
+                                                        self.drive_weather = value.clone();
+                                                        self.drive_random_weather = false;
+                                                        self.status_message = format!("Preset de clima selecionado: {}", weather_label(value));
+                                                    }
                                                 });
-                                            });
-                                        ui.add_space(3.0);
-                                    }
+                                            cards[index % 2].add_space(7.0);
+                                        }
+                                    });
                                 }
                                 ui.add_space(6.0);
                                 if ui.add_sized([ui.available_width(), 29.0], egui::Button::new("Abrir Quick Drive")).clicked() {
