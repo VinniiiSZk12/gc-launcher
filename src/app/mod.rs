@@ -2996,7 +2996,7 @@ impl GcLauncherApp {
                         let car_count = self.cars_cache.len();
                         let track_count = self.tracks_cache.len();
                         let skin_count = self.cars_cache.iter().map(|entry| entry.variants.len()).sum::<usize>();
-                        let weather_count = self.weather_options.len();
+                        let weather_count = if root.is_some() { self.weather_options.len() } else { 0 };
                         let showroom_count = root.as_ref()
                             .map(|root| count_directories(root.join("content").join("showroom")))
                             .unwrap_or(0);
