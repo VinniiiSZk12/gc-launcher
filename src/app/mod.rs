@@ -3713,7 +3713,12 @@ impl eframe::App for GcLauncherApp {
                     });
                 });
             });
-        egui::TopBottomPanel::bottom("status_bar").exact_height(23.0).frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0,BORDER))).show(ctx,|ui|{ui.horizontal_centered(|ui|{ui.label(RichText::new("●").color(GREEN).size(9.0));ui.label(RichText::new(&self.status_message).color(MUTED).size(10.0));ui.with_layout(Layout::right_to_left(Align::Center),|ui|{ui.label(RichText::new("PORTABLE  ·  WINDOWS / WINE").color(MUTED).size(9.0));});});});
+        egui::TopBottomPanel::bottom("status_bar").exact_height(23.0).frame(egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0,BORDER))).show(ctx,|ui|{ui.horizontal_centered(|ui|{let state_color = if self.running_game.is_some() || self.installation.is_some() {
+                GREEN
+            } else {
+                Color32::from_rgb(225, 166, 83)
+            };
+            ui.label(RichText::new("●").color(state_color).size(9.0));ui.label(RichText::new(&self.status_message).color(MUTED).size(10.0));ui.with_layout(Layout::right_to_left(Align::Center),|ui|{ui.label(RichText::new("PORTABLE  ·  WINDOWS / WINE").color(MUTED).size(9.0));});});});
         egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(18.0))).show(ctx,|ui|{
             egui::ScrollArea::vertical().auto_shrink([false,false]).show(ui,|ui|{match self.page {
                 Page::Home=>self.home_page(ui),Page::Cars=>self.library_page(ui,true),Page::Tracks=>self.library_page(ui,false),Page::Drive=>self.drive_page(ui),Page::Settings=>self.settings_page(ui),
