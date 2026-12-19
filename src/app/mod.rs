@@ -808,12 +808,18 @@ impl GcLauncherApp {
 
     fn library_page(&mut self, ui: &mut egui::Ui, cars: bool) {
         self.header(ui, if cars { "Carros" } else { "Pistas" }, if cars { "Biblioteca de carros instalados" } else { "Biblioteca de pistas e layouts instalados" });
-        let search_text = if cars { &mut self.cars_search } else { &mut self.tracks_search };
+        let mut request_refresh = false;
         egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).rounding(7.0).inner_margin(egui::Margin::symmetric(11.0, 9.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.add_sized([ui.available_width().min(330.0), 30.0], egui::TextEdit::singleline(search_text).hint_text(if cars { "Pesquisar carros, marcas ou IDs..." } else { "Pesquisar pistas, países ou layouts..." }));
+                if cars {
+                    ui.add_sized([ui.available_width().min(330.0), 30.0], egui::TextEdit::singleline(&mut self.cars_search).hint_text("Pesquisar carros, marcas ou IDs..."));
+                } else {
+                    ui.add_sized([ui.available_width().min(330.0), 30.0], egui::TextEdit::singleline(&mut self.tracks_search).hint_text("Pesquisar pistas, países ou layouts..."));
+                }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let _ = ui.button("↻");
+                    if ui.button("↻").on_hover_text("Reexaminar a instalação").clicked() {
+                        request_refresh = true;
+                    }
                     egui::ComboBox::from_id_source(if cars { "cars_sort" } else { "tracks_sort" })
                         .selected_text(["Nome", "Identificador", "Categoria"][if cars { self.cars_sort } else { self.tracks_sort }.min(2)])
                         .width(125.0)
@@ -831,6 +837,9 @@ impl GcLauncherApp {
                 });
             });
         });
+        if request_refresh {
+            self.refresh_detection();
+        }
         ui.add_space(10.0);
         let filter = if cars { &mut self.cars_filter } else { &mut self.tracks_filter };
         ui.horizontal(|ui| {
@@ -869,13 +878,6 @@ impl GcLauncherApp {
                 .then_with(|| a.name.as_str().cmp(b.name.as_str())),
             _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
         });
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{} de {count} itens · Visualização em cartões", visible.len())).size(11.0).color(MUTED));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new(if query.is_empty() { "BIBLIOTECA LOCAL" } else { "RESULTADOS DA PESQUISA" }).size(9.0).color(ACCENT));
-            });
-        });
-        ui.add_space(8.0);
         let selected_for_list = if cars { self.selected_car.clone() } else { self.selected_track.clone() };
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} de {count} itens", visible.len())).size(11.0).color(MUTED));
