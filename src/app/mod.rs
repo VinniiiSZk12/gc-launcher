@@ -1074,6 +1074,24 @@ impl GcLauncherApp {
         ui.add_space(12.0);
         let selected_id = if cars { self.selected_car.clone() } else { self.selected_track.clone() };
         let selected_entry = examples.iter().find(|entry| entry.id == selected_id);
+        let selected_preview = selected_entry.and_then(|entry| {
+            if cars {
+                Self::skin_preview_path(&entry.path, &self.selected_skin)
+                    .or_else(|| entry.preview_path.clone())
+            } else {
+                Self::track_layout_preview_path(&entry.path, &self.selected_layout)
+                    .or_else(|| entry.preview_path.clone())
+            }
+        });
+        let selected_title = selected_entry
+            .map(|entry| entry.name.clone())
+            .unwrap_or_else(|| "Nenhum item selecionado".to_owned());
+        let selected_category = selected_entry
+            .map(|entry| if entry.category.is_empty() { "Categoria não informada".to_owned() } else { entry.category.clone() })
+            .unwrap_or_else(|| "Aguardando seleção".to_owned());
+        let selected_state = selected_entry
+            .map(|entry| if entry.enabled { "● INSTALADO".to_owned() } else { "● DESATIVADO".to_owned() })
+            .unwrap_or_else(|| "○ NÃO DISPONÍVEL".to_owned());
         let mut selected_detail_tab = if cars { self.car_detail_tab } else { self.track_detail_tab };
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
@@ -1240,6 +1258,23 @@ impl GcLauncherApp {
                 });
             });
             Self::card(&mut cols[1], |ui| {
+                ui.label(RichText::new(if cars { "PRÉ-VISUALIZAÇÃO DO VEÍCULO" } else { "PRÉ-VISUALIZAÇÃO DO CIRCUITO" })
+                    .size(9.0).strong().color(ACCENT));
+                ui.add_space(5.0);
+                self.draw_content_preview(
+                    ui,
+                    selected_preview.as_ref(),
+                    if cars { "CAR PREVIEW" } else { "TRACK PREVIEW" },
+                    Vec2::new(ui.available_width(), 154.0),
+                    if cars { Page::Cars } else { Page::Tracks },
+                );
+                ui.add_space(7.0);
+                ui.heading(RichText::new(&selected_title).size(14.0).strong().color(TEXT));
+                ui.label(RichText::new(&selected_category).size(9.5).color(MUTED));
+                ui.label(RichText::new(&selected_state).size(8.5).strong().color(
+                    if selected_entry.is_some_and(|entry| entry.enabled) { GREEN } else { MUTED }
+                ));
+                ui.separator();
                 ui.label(RichText::new("AÇÕES RÁPIDAS").size(9.0).strong().color(ACCENT));
                 ui.add_space(5.0);
                 let can_use_in_drive = selected_entry.is_some_and(|entry| entry.enabled);
