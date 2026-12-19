@@ -2573,7 +2573,7 @@ impl GcLauncherApp {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             let preset_names = self.drive_presets.iter().enumerate().map(|(index, preset)| (index, preset.name.clone())).collect::<Vec<_>>();
-            let selected_name = self.selected_drive_preset.and_then(|index| self.drive_presets.get(index)).map(|preset| preset.name.clone()).unwrap_or_else(|| "Custom".into());
+            let selected_name = self.selected_drive_preset.and_then(|index| self.drive_presets.get(index)).map(|preset| preset.name.clone()).unwrap_or_else(|| "Unsaved".into());
             let mut selected = self.selected_drive_preset;
             egui::ComboBox::from_id_source("qd_presets")
                 .width(210.0)
@@ -2603,48 +2603,60 @@ impl GcLauncherApp {
                 self.drive_preset_name = name.clone();
                 self.status_message = format!("Preset \"{}\" salvo.", name);
             }
-            if ui.add_enabled(self.selected_drive_preset.is_some() && !self.drive_preset_name.trim().is_empty(), egui::Button::new("Rename")).clicked() {
-                if let Some(index) = self.selected_drive_preset {
-                    if let Some(preset) = self.drive_presets.get_mut(index) {
-                        preset.name = self.drive_preset_name.trim().to_owned();
-                        self.status_message = format!("Preset renomeado para \"{}\".", preset.name);
-                    }
-                }
-            }
-            if ui.add_enabled(self.selected_drive_preset.is_some(), egui::Button::new("Delete preset")).clicked() {
-                if let Some(index) = self.selected_drive_preset {
-                    if index < self.drive_presets.len() {
-                        let removed = self.drive_presets.remove(index);
-                        self.status_message = format!("Preset \"{}\" removido.", removed.name);
-                    }
-                }
-                self.selected_drive_preset = None;
-            }
             let data_restore_available = self.installation.as_ref()
                 .map(|installation| quick_drive::unpacked_data_restore_available(&installation.root))
                 .unwrap_or(false);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(self.running_game.is_none(), egui::Button::new(RichText::new("▶  GO").strong()).fill(ACCENT).min_size(Vec2::new(104.0, 31.0))).clicked() {
+                if ui.add_enabled(self.running_game.is_none(), egui::Button::new(RichText::new("▶  GO").strong()).fill(GREEN).min_size(Vec2::new(104.0, 31.0))).clicked() {
                     self.start_quick_drive();
                 }
-                if ui.add_enabled(self.running_game.is_none() && quick_drive::previous_race_ini_available(),
-                    egui::Button::new("Restore configs").min_size(Vec2::new(116.0, 31.0)))
-                    .on_hover_text("Restaurar race.ini, assists.ini e controls.ini originais após fechar o jogo").clicked() {
-                    self.status_message = match quick_drive::restore_previous_race_ini() {
-                        Ok(()) => "Configuração anterior do Assetto Corsa restaurada.".into(),
-                        Err(error) => error,
-                    };
-                }
-                if ui.add_enabled(self.running_game.is_none() && data_restore_available,
-                    egui::Button::new("Restore car data").min_size(Vec2::new(126.0, 31.0)))
-                    .on_hover_text("Recuperar data.acd e car.ini após fechar o Assetto Corsa se o launcher tiver sido encerrado antes da restauração automática").clicked() {
-                    self.status_message = match self.installation.as_ref()
-                        .map(|installation| quick_drive::restore_unpacked_data_for_root(&installation.root)) {
-                        Some(Ok(count)) => format!("Dados originais restaurados para {} carro(s).", count),
-                        Some(Err(error)) => error,
-                        None => "Instalação do Assetto Corsa não detectada.".into(),
-                    };
-                }
+                ui.menu_button("⋯", |ui| {
+                    if ui.add_enabled(
+                        self.selected_drive_preset.is_some() && !self.drive_preset_name.trim().is_empty(),
+                        egui::Button::new("Rename preset"),
+                    ).clicked() {
+                        if let Some(index) = self.selected_drive_preset {
+                            if let Some(preset) = self.drive_presets.get_mut(index) {
+                                preset.name = self.drive_preset_name.trim().to_owned();
+                                self.status_message = format!("Preset renomeado para \"{}\".", preset.name);
+                            }
+                        }
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(self.selected_drive_preset.is_some(), egui::Button::new("Delete preset")).clicked() {
+                        if let Some(index) = self.selected_drive_preset {
+                            if index < self.drive_presets.len() {
+                                let removed = self.drive_presets.remove(index);
+                                self.status_message = format!("Preset \"{}\" removido.", removed.name);
+                            }
+                        }
+                        self.selected_drive_preset = None;
+                        ui.close_menu();
+                    }
+                    ui.separator();
+                    if ui.add_enabled(
+                        self.running_game.is_none() && quick_drive::previous_race_ini_available(),
+                        egui::Button::new("Restore configs"),
+                    ).on_hover_text("Restaurar race.ini, assists.ini e controls.ini originais após fechar o jogo").clicked() {
+                        self.status_message = match quick_drive::restore_previous_race_ini() {
+                            Ok(()) => "Configuração anterior do Assetto Corsa restaurada.".into(),
+                            Err(error) => error,
+                        };
+                        ui.close_menu();
+                    }
+                    if ui.add_enabled(
+                        self.running_game.is_none() && data_restore_available,
+                        egui::Button::new("Restore car data"),
+                    ).on_hover_text("Recuperar data.acd e car.ini após fechar o Assetto Corsa se o launcher tiver sido encerrado antes da restauração automática").clicked() {
+                        self.status_message = match self.installation.as_ref()
+                            .map(|installation| quick_drive::restore_unpacked_data_for_root(&installation.root)) {
+                            Some(Ok(count)) => format!("Dados originais restaurados para {} carro(s).", count),
+                            Some(Err(error)) => error,
+                            None => "Instalação do Assetto Corsa não detectada.".into(),
+                        };
+                        ui.close_menu();
+                    }
+                });
             });
         });
     }
