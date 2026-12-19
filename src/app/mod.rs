@@ -1010,13 +1010,34 @@ impl GcLauncherApp {
         });
         ui.add_space(4.0);
         if visible.is_empty() {
+            let missing_installation = self.installation.is_none();
+            let no_indexed_items = count == 0 && query.is_empty();
             Self::card(ui, |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.add_space(15.0);
-                    ui.label(RichText::new("⌕").size(28.0).color(MUTED));
-                    ui.label(RichText::new("Nenhum resultado para esta pesquisa").strong());
-                    ui.label(RichText::new("Tente outro nome, marca ou identificador.").size(10.0).color(MUTED));
-                    if ui.button("Limpar pesquisa").clicked() { if cars { self.cars_search.clear(); } else { self.tracks_search.clear(); } }
+                    ui.add_space(18.0);
+                    ui.label(RichText::new(if missing_installation { "◇" } else { "⌕" }).size(30.0).color(MUTED));
+                    ui.heading(RichText::new(if missing_installation {
+                        "Assetto Corsa não detectado"
+                    } else if no_indexed_items {
+                        if cars { "Nenhum carro encontrado" } else { "Nenhuma pista encontrada" }
+                    } else {
+                        "Nenhum resultado para esta pesquisa"
+                    }).size(15.0));
+                    ui.label(RichText::new(if missing_installation {
+                        "O launcher precisa encontrar acs.exe na pasta do jogo."
+                    } else if no_indexed_items {
+                        if cars { "A pasta content/cars não contém veículos reconhecidos." } else { "A pasta content/tracks não contém pistas reconhecidas." }
+                    } else {
+                        "Tente outro nome, marca ou identificador."
+                    }).size(10.0).color(MUTED));
+                    ui.add_space(5.0);
+                    if missing_installation || no_indexed_items {
+                        if ui.button("↻  Tentar detectar novamente").clicked() {
+                            self.refresh_detection();
+                        }
+                    } else if ui.button("Limpar pesquisa").clicked() {
+                        if cars { self.cars_search.clear(); } else { self.tracks_search.clear(); }
+                    }
                     ui.add_space(15.0);
                 });
             });
@@ -1034,7 +1055,7 @@ impl GcLauncherApp {
                     });
                 });
                 ui.add_space(4.0);
-                ui.heading(RichText::new(selected_entry.map(|entry| entry.name.as_str()).unwrap_or(selected_id.as_str())).size(16.0));
+                ui.heading(RichText::new(selected_entry.map(|entry| entry.name.as_str()).unwrap_or("Nenhum item selecionado")).size(16.0));
                 ui.label(RichText::new(if cars { "Detalhes lidos da pasta do veículo" } else { "Detalhes lidos da pasta do circuito" }).size(10.0).color(MUTED));
                 ui.separator();
                 ui.horizontal(|ui| {
@@ -1045,7 +1066,7 @@ impl GcLauncherApp {
                 ui.add_space(8.0);
                 match selected_detail_tab {
                     0 => {
-                        info_row(ui, "Identificador", &selected_id);
+                        info_row(ui, "Identificador", selected_entry.map(|entry| entry.id.as_str()).unwrap_or("—"));
                         if let Some(entry) = selected_entry {
                             info_row(ui, "Estado", if entry.enabled { "Ativado" } else { "Desativado" });
                             if cars {
@@ -1151,33 +1172,56 @@ impl GcLauncherApp {
                     }
                     2 => {
                         ui.label(RichText::new(if cars { "DADOS TÉCNICOS" } else { "ESTRUTURA DO CIRCUITO" }).size(9.0).strong().color(MUTED));
-                        for (key, value) in if cars { [("Motor", "Aguardando ui_car.json"), ("Tração", "Aguardando metadados"), ("Potência", "—"), ("Massa", "—")] } else { [("Extensão", "—"), ("Curvas", "—"), ("Boxes", "—"), ("Pit lane", "Aguardando leitura")] } {
-                            info_row(ui, key, value);
-                        }
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(10.0);
+                            ui.label(RichText::new("Dados técnicos ainda não indexados").strong().size(11.0));
+                            ui.label(RichText::new(if cars {
+                                "A leitura de potência, motor, tração e massa será adicionada ao scanner."
+                            } else {
+                                "A leitura de extensão, boxes e pit lane será adicionada ao scanner."
+                            }).size(9.0).color(MUTED));
+                            ui.add_space(10.0);
+                        });
                     }
                     _ => {
                         ui.label(RichText::new(if cars { "SETUPS LOCAIS" } else { "INFORMAÇÕES ADICIONAIS" }).size(9.0).strong().color(MUTED));
-                        for (name, detail) in [("Default", "Padrão do conteúdo"), ("Personalizado", "Arquivos do usuário"), ("Compatibilidade", "Aguardando verificação")] {
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(name).strong().size(10.0));
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| { ui.label(RichText::new(detail).size(8.0).color(MUTED)); });
-                            });
+                        if cars {
+                            let setups = self.available_setups_for_car(&selected_id, &self.selected_track);
+                            if setups.is_empty() {
+                                ui.label(RichText::new("Nenhum setup local encontrado para este carro e pista.").size(9.0).color(MUTED));
+                            } else {
+                                for setup in setups {
+                                    ui.horizontal(|ui| {
+                                        ui.label(RichText::new("▤").color(ACCENT));
+                                        ui.label(RichText::new(setup).size(10.0));
+                                    });
+                                }
+                            }
+                        } else {
+                            ui.label(RichText::new("Informações adicionais da pista ainda não indexadas.").size(9.0).color(MUTED));
                         }
                     }
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    let _ = ui.button("Abrir pasta");
-                    let _ = ui.button("Propriedades");
-                    let _ = ui.button("⋯");
+                    ui.add_enabled(false, egui::Button::new("Abrir pasta"))
+                        .on_hover_text("Abertura de pastas será integrada em uma etapa posterior.");
+                    ui.add_enabled(false, egui::Button::new("Propriedades"))
+                        .on_hover_text("Editor de propriedades ainda não implementado.");
                 });
             });
             Self::card(&mut cols[1], |ui| {
                 ui.label(RichText::new("AÇÕES RÁPIDAS").size(9.0).strong().color(ACCENT));
                 ui.add_space(5.0);
-                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("▶  Usar no Quick Drive")).clicked() {
+                let can_use_in_drive = selected_entry.is_some_and(|entry| entry.enabled);
+                if ui.add_enabled(can_use_in_drive, egui::Button::new("▶  Usar no Quick Drive"))
+                    .clicked()
+                {
                     self.page = Page::Drive;
                     self.drive_tab = if cars { DriveTab::Car } else { DriveTab::Track };
+                }
+                if !can_use_in_drive {
+                    ui.label(RichText::new("Selecione um item instalado e ativado para usar no Quick Drive.").size(9.0).color(MUTED));
                 }
                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(if cars { "▧  Gerenciar skins" } else { "▤  Gerenciar layouts" })).clicked() {
                     selected_detail_tab = 1;
