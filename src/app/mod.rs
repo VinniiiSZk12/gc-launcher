@@ -3040,31 +3040,46 @@ impl GcLauncherApp {
                         .collect::<Vec<_>>()
                 }).unwrap_or_default();
                 let showroom_count = showroom_entries.len();
+                let query = self.section_search.trim().to_ascii_lowercase();
+                let visible_showrooms = showroom_entries.iter()
+                    .filter(|(name, path, _)| {
+                        query.is_empty()
+                            || name.to_ascii_lowercase().contains(&query)
+                            || path.to_string_lossy().to_ascii_lowercase().contains(&query)
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>();
                 let showroom_folder = self.installation.as_ref()
                     .map(|installation| installation.root.join("content").join("showroom"));
 
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("AMBIENTES INSTALADOS").size(9.0).strong().color(ACCENT));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new(format!("{showroom_count} SHOWROOMS")).size(9.0).color(MUTED));
+                        ui.label(RichText::new(format!("{} / {} SHOWROOMS", visible_showrooms.len(), showroom_count)).size(9.0).color(MUTED));
                     });
                 });
                 ui.add_space(9.0);
 
-                if showroom_entries.is_empty() {
+                if visible_showrooms.is_empty() {
                     Self::card(ui, |ui| {
                         ui.vertical_centered(|ui| {
                             ui.add_space(24.0);
                             ui.label(RichText::new("▧").size(38.0).color(MUTED));
                             ui.add_space(7.0);
-                            ui.heading(RichText::new("Nenhum showroom encontrado").size(16.0));
-                            ui.label(RichText::new(
-                                if self.installation.is_some() {
+                            ui.heading(RichText::new(if self.installation.is_some() {
+                                if showroom_count == 0 { "Nenhum showroom encontrado" } else { "Nenhum resultado para esta pesquisa" }
+                            } else {
+                                "Instalação não conectada"
+                            }).size(16.0));
+                            ui.label(RichText::new(if self.installation.is_some() {
+                                if showroom_count == 0 {
                                     "O scanner não encontrou pastas de ambientes em content/showroom."
                                 } else {
-                                    "Conecte uma instalação do Assetto Corsa para indexar os ambientes."
+                                    "Limpe ou altere a pesquisa para ver outros showrooms."
                                 }
-                            ).size(10.0).color(MUTED));
+                            } else {
+                                "Conecte uma instalação do Assetto Corsa para indexar os ambientes."
+                            }).size(10.0).color(MUTED));
                             ui.add_space(12.0);
                             if let Some(path) = &showroom_folder {
                                 ui.label(RichText::new(path.display().to_string()).size(9.0).monospace().color(MUTED));
@@ -3077,7 +3092,7 @@ impl GcLauncherApp {
                     });
                 } else {
                     ui.columns(3, |columns| {
-                        for (index, (name, path, preview)) in showroom_entries.iter().enumerate() {
+                        for (index, (name, path, preview)) in visible_showrooms.iter().enumerate() {
                             let selected = self.selected_showroom == *name;
                             egui::Frame::none()
                                 .fill(if selected { Color32::from_rgb(35, 48, 61) } else { PANEL })
@@ -3107,7 +3122,7 @@ impl GcLauncherApp {
                         }
                     });
                     ui.add_space(12.0);
-                    let selected = showroom_entries.iter()
+                    let selected = visible_showrooms.iter()
                         .find(|(name, _, _)| name == &self.selected_showroom);
                     Self::card(ui, |ui| {
                         ui.heading(RichText::new("Detalhes do ambiente").size(15.0));
