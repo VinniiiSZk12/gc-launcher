@@ -2222,6 +2222,7 @@ impl GcLauncherApp {
                     });
                     ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
                 });
+                });
             });
             ui.add_space(18.0);
             ui.allocate_ui_with_layout(Vec2::new((remaining - 198.0).max(320.0), ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
