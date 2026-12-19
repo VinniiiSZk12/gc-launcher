@@ -600,7 +600,7 @@ impl GcLauncherApp {
                 if ui.button("↻  Atualizar biblioteca").clicked() {
                     self.refresh_detection();
                 }
-                ui.label(RichText::new("BUILD 0.1.0").size(9.0).color(MUTED));
+                ui.label(RichText::new(format!("BUILD {}", env!("CARGO_PKG_VERSION"))).size(9.0).color(MUTED));
             });
         });
         ui.add_space(13.0);
@@ -736,6 +736,12 @@ impl GcLauncherApp {
                         0 => "Treino",
                         1 => "Classificação",
                         2 => "Corrida",
+                        3 => "Hotlap",
+                        4 => "Track Day",
+                        5 => "Drift",
+                        6 => "Drag",
+                        7 => "Time Attack",
+                        8 => "Race Weekend",
                         _ => "Personalizada",
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
