@@ -493,11 +493,11 @@ export component QuickDriveTest inherits Window {
         width: 220px;
         height: 362px;
         title: "SESSION INFORMATION";
-        SectionCaption { x: 12px; y: 48px; text: "BEST LAP"; }
+        SectionCaption { x: 12px; y: 48px; label: "BEST LAP"; }
         Text { x: 12px; y: 72px; text: "—  :  —  .  —"; color: #e1e3e5; font-family: "Segoe UI"; font-size: 19px; }
         Text { x: 12px; y: 99px; text: "No personal lap recorded"; color: #858c94; font-family: "Segoe UI"; font-size: 10px; }
         Rectangle { x: 12px; y: 126px; width: parent.width - 24px; height: 1px; background: #363c43; }
-        SectionCaption { x: 12px; y: 140px; text: "ASSISTS PRESET"; }
+        SectionCaption { x: 12px; y: 140px; label: "ASSISTS PRESET"; }
         SelectBox { x: 12px; y: 164px; width: parent.width - 24px; value: "Factory"; small: true; }
         CheckLine { x: 12px; y: 204px; width: parent.width - 24px; label: "Tyre blankets"; checked: true; }
         CheckLine { x: 12px; y: 230px; width: parent.width - 24px; label: "Auto clutch"; checked: false; }
@@ -530,7 +530,7 @@ export component QuickDriveTest inherits Window {
             Text { x: parent.width - 70px; y: 0px; width: 58px; height: parent.height; text: "MORE  ⌄"; color: #aab0b7; font-family: "Segoe UI"; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
         }
 
-        SectionCaption { x: 16px; y: 93px; text: "HOTLAP OPTIONS"; }
+        SectionCaption { x: 16px; y: 93px; label: "HOTLAP OPTIONS"; }
         Rectangle { x: 16px; y: 116px; width: parent.width - 32px; height: 1px; background: #363c43; }
 
         CheckLine { x: 16px; y: 132px; width: 300px; label: "Penalties"; checked: true; }
@@ -541,7 +541,7 @@ export component QuickDriveTest inherits Window {
         SliderLine { x: 360px; y: 190px; width: 320px; label: "Restrictor"; value: "0 %"; progress: 0.0; }
 
         Rectangle { x: 710px; y: 128px; width: 1px; height: 180px; background: #363c43; }
-        SectionCaption { x: 736px; y: 132px; text: "SESSION SUMMARY"; }
+        SectionCaption { x: 736px; y: 132px; label: "SESSION SUMMARY"; }
         Text { x: 736px; y: 162px; text: "Hotlap  ·  1 player"; color: #d6d9dc; font-family: "Segoe UI"; font-size: 13px; }
         Text { x: 736px; y: 190px; text: "Track: Nürburgring Nordschleife"; color: #9299a1; font-family: "Segoe UI"; font-size: 11px; }
         Text { x: 736px; y: 213px; text: "Car: BMW M4 GT3"; color: #9299a1; font-family: "Segoe UI"; font-size: 11px; }
