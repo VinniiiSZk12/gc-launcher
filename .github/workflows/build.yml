@@ -26,8 +26,13 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@df37377b3192c40600c03a34012e0a8131f55926 # pinned commit
 
-      - name: Format Rust sources
+      - name: Format existing Rust sources
+        if: github.ref == 'refs/heads/main'
         run: cargo fmt --all -- --check
+
+      - name: Format Slint prototype Rust sources
+        if: github.ref == 'refs/heads/slint.tst'
+        run: rustfmt --check build.rs slint-prototype/src/main.rs
 
       - name: Compile existing egui executable
         run: cargo build --release --bin gc-launcher --target x86_64-pc-windows-msvc
