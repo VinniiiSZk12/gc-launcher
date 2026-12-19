@@ -2864,47 +2864,117 @@ impl GcLauncherApp {
                 });
             }
             "Showrooms" => {
-                ui.columns(3, |cols| {
-                    for (i, (name, desc, category)) in [
-                        ("Default showroom", "Ambiente padrão do Assetto Corsa", "ORIGINAL"),
-                        ("Studio", "Iluminação controlada para fotografia", "ESTÚDIO"),
-                        ("Photo studio", "Espaço de apresentação de veículos", "FOTOGRAFIA"),
-                    ].iter().enumerate() {
-                        Self::card(&mut cols[i], |ui| {
-                            let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 118.0), egui::Sense::hover());
-                            ui.painter().rect_filled(rect, 5.0, Color32::from_rgb(43, 49, 58));
-                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "SHOWROOM PREVIEW", FontId::proportional(10.0), MUTED);
-                            ui.add_space(8.0);
-                            ui.label(RichText::new(*name).strong());
-                            ui.label(RichText::new(*desc).size(10.0).color(MUTED));
-                            ui.label(RichText::new(*category).size(9.0).color(ACCENT));
-                            if ui.add_sized([ui.available_width(), 26.0], egui::Button::new(if self.selected_showroom == *name { "✓  Selecionado" } else { "Selecionar showroom" })).clicked() {
-                                self.selected_showroom = (*name).to_owned();
-                                self.status_message = format!("Showroom selecionado: {}", name);
-                            }
-                        });
-                    }
-                });
-                ui.add_space(12.0);
-                ui.columns(2, |cols| {
-                    Self::card(&mut cols[0], |ui| {
-                        ui.heading(RichText::new("Pré-visualização").size(15.0));
-                        ui.separator();
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 150.0), egui::Sense::hover());
-                        ui.painter().rect_filled(rect, 5.0, Color32::from_rgb(35, 40, 47));
-                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "3D VIEWPORT · NÃO DISPONÍVEL", FontId::proportional(10.0), MUTED);
+                let showroom_entries = self.installation.as_ref().map(|installation| {
+                    let root = installation.root.join("content").join("showroom");
+                    std::fs::read_dir(&root)
+                        .ok()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Result::ok)
+                        .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+                        .map(|entry| {
+                            let path = entry.path();
+                            let name = entry.file_name().to_string_lossy().into_owned();
+                            let preview = ["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "image.png", "image.jpg"]
+                                .iter()
+                                .map(|file| path.join(file))
+                                .find(|candidate| candidate.is_file());
+                            (name, path, preview)
+                        })
+                        .collect::<Vec<_>>()
+                }).unwrap_or_default();
+                let showroom_count = showroom_entries.len();
+                let showroom_folder = self.installation.as_ref()
+                    .map(|installation| installation.root.join("content").join("showroom"));
+
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("AMBIENTES INSTALADOS").size(9.0).strong().color(ACCENT));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new(format!("{showroom_count} SHOWROOMS")).size(9.0).color(MUTED));
                     });
-                    Self::card(&mut cols[1], |ui| {
+                });
+                ui.add_space(9.0);
+
+                if showroom_entries.is_empty() {
+                    Self::card(ui, |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.add_space(24.0);
+                            ui.label(RichText::new("▧").size(38.0).color(MUTED));
+                            ui.add_space(7.0);
+                            ui.heading(RichText::new("Nenhum showroom encontrado").size(16.0));
+                            ui.label(RichText::new(
+                                if self.installation.is_some() {
+                                    "O scanner não encontrou pastas de ambientes em content/showroom."
+                                } else {
+                                    "Conecte uma instalação do Assetto Corsa para indexar os ambientes."
+                                }
+                            ).size(10.0).color(MUTED));
+                            ui.add_space(12.0);
+                            if let Some(path) = &showroom_folder {
+                                ui.label(RichText::new(path.display().to_string()).size(9.0).monospace().color(MUTED));
+                            }
+                            if ui.button("↻  Atualizar instalação").clicked() {
+                                self.refresh_detection();
+                            }
+                            ui.add_space(18.0);
+                        });
+                    });
+                } else {
+                    ui.columns(3, |columns| {
+                        for (index, (name, path, preview)) in showroom_entries.iter().enumerate() {
+                            let selected = self.selected_showroom == *name;
+                            egui::Frame::none()
+                                .fill(if selected { Color32::from_rgb(35, 48, 61) } else { PANEL })
+                                .stroke(if selected { Stroke::new(1.3, ACCENT) } else { Stroke::new(1.0, BORDER) })
+                                .rounding(7.0)
+                                .inner_margin(egui::Margin::same(8.0))
+                                .show(&mut columns[index % 3], |ui| {
+                                    self.draw_content_preview(
+                                        ui,
+                                        preview.as_ref(),
+                                        "SHOWROOM PREVIEW",
+                                        Vec2::new(ui.available_width(), 112.0),
+                                        Page::Showrooms,
+                                    );
+                                    ui.add_space(6.0);
+                                    ui.label(RichText::new(name).strong().size(11.0).color(TEXT));
+                                    ui.label(RichText::new(path.file_name().unwrap_or_default().to_string_lossy()).size(8.5).monospace().color(MUTED));
+                                    if ui.add_sized(
+                                        [ui.available_width(), 27.0],
+                                        egui::Button::new(if selected { "✓  Selecionado" } else { "Selecionar ambiente" }),
+                                    ).clicked() {
+                                        self.selected_showroom = name.clone();
+                                        self.status_message = format!("Showroom selecionado: {name}");
+                                    }
+                                });
+                            columns[index % 3].add_space(9.0);
+                        }
+                    });
+                    ui.add_space(12.0);
+                    let selected = showroom_entries.iter()
+                        .find(|(name, _, _)| name == &self.selected_showroom);
+                    Self::card(ui, |ui| {
                         ui.heading(RichText::new("Detalhes do ambiente").size(15.0));
                         ui.separator();
-                        info_row(ui, "Showroom", &self.selected_showroom);
-                        info_row(ui, "Autor", "—");
-                        info_row(ui, "Diretório", "content/showroom");
-                        info_row(ui, "Estado", "Seleção local · prévia 3D indisponível");
-                        ui.add_space(8.0);
-                        ui.label(RichText::new("Os ambientes serão descobertos na pasta de showrooms da instalação.").size(10.0).color(MUTED));
+                        if let Some((name, path, preview)) = selected {
+                            ui.columns(2, |cols| {
+                                self.draw_content_preview(
+                                    &mut cols[0],
+                                    preview.as_ref(),
+                                    "SHOWROOM PREVIEW",
+                                    Vec2::new(cols[0].available_width(), 150.0),
+                                    Page::Showrooms,
+                                );
+                                info_row(&mut cols[1], "Showroom", name);
+                                info_row(&mut cols[1], "Diretório", &path.display().to_string());
+                                info_row(&mut cols[1], "Prévia de imagem", if preview.is_some() { "Encontrada" } else { "Não encontrada" });
+                                info_row(&mut cols[1], "Visualização 3D", "Não disponível no launcher");
+                            });
+                        } else {
+                            ui.label(RichText::new("Selecione um ambiente para visualizar seus detalhes.").size(10.0).color(MUTED));
+                        }
                     });
-                });
+                }
             }
             "Aplicativos" => {
                 ui.columns(3, |cols| {
