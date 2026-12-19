@@ -2115,12 +2115,20 @@ impl GcLauncherApp {
                             ui.selectable_value(&mut self.drive_setup, setup.clone(), setup);
                         }
                     });
-                ui.label(RichText::new("DRIVER NAME").size(8.0).color(MUTED));
-                ui.add(egui::TextEdit::singleline(&mut self.drive_driver_name).desired_width(164.0));
-                ui.label(RichText::new("NATIONALITY").size(8.0).color(MUTED));
-                ui.add(egui::TextEdit::singleline(&mut self.drive_driver_nationality).desired_width(164.0));
+                ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
+                egui::CollapsingHeader::new(
+                    RichText::new("DRIVER INFORMATION").size(8.5).strong().color(MUTED),
+                )
+                .id_source("qd_driver_information")
+                .default_open(false)
+                .show(ui, |ui| {
+                    ui.label(RichText::new("DRIVER NAME").size(8.0).color(MUTED));
+                    ui.add(egui::TextEdit::singleline(&mut self.drive_driver_name).desired_width(164.0));
+                    ui.label(RichText::new("NATIONALITY").size(8.0).color(MUTED));
+                    ui.add(egui::TextEdit::singleline(&mut self.drive_driver_nationality).desired_width(164.0));
+                });
                 ui.add_space(5.0);
-                ui.checkbox(&mut self.drive_specific_controls, "Use specific controls");
+                ui.checkbox(&mut self.drive_specific_controls, "Car-specific controls");
                 ui.add_enabled_ui(self.drive_specific_controls, |ui| {
                     egui::ComboBox::from_id_source("qd_controls_preset")
                         .selected_text(if self.drive_controls_preset.is_empty() {
@@ -2220,7 +2228,6 @@ impl GcLauncherApp {
                             ui.add(egui::Slider::new(&mut self.drive_damage_multiplier, 0.0..=1000.0).show_value(true).suffix("%"));
                         });
                     });
-                    ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
                 });
                 });
             });
