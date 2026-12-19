@@ -2,6 +2,7 @@ use eframe::egui::{self, Align, Color32, FontId, Layout, RichText, Stroke, Vec2}
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
 use crate::core::ac_root::{self, AcInstallation};
 use crate::core::quick_drive::{self, CarDataRestore, Opponent as RaceOpponent, RaceIniRestore, SessionConfig};
@@ -325,6 +326,7 @@ pub struct GcLauncherApp {
     preview_tx: mpsc::Sender<(PathBuf, Option<egui::ColorImage>)>,
     preview_rx: mpsc::Receiver<(PathBuf, Option<egui::ColorImage>)>,
     pending_previews: HashSet<PathBuf>,
+    preview_active: Arc<AtomicUsize>,
     content_scan_tx: mpsc::Sender<(Vec<crate::core::content::ContentEntry>, Vec<crate::core::content::ContentEntry>, Vec<String>, Vec<String>)>,
     content_scan_rx: mpsc::Receiver<(Vec<crate::core::content::ContentEntry>, Vec<crate::core::content::ContentEntry>, Vec<String>, Vec<String>)>,
     running_game: Option<Child>,
@@ -474,7 +476,7 @@ impl GcLauncherApp {
             selected_drive_preset,
             drive_preset_name,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(), preview_path_cache: HashMap::new(), setup_cache: HashMap::new(),
-            weather_options, preview_tx, preview_rx, pending_previews: HashSet::new(), content_scan_tx, content_scan_rx,
+            weather_options, preview_tx, preview_rx, pending_previews: HashSet::new(), preview_active: Arc::new(AtomicUsize::new(0)), content_scan_tx, content_scan_rx,
             running_game: None, race_ini_restore: None, car_data_restore: None,
         }
     }
@@ -1412,23 +1414,33 @@ impl GcLauncherApp {
         if let Some(path) = path {
             if !self.preview_textures.contains_key(path)
                 && !self.preview_failures.contains(path)
-                && self.pending_previews.insert(path.clone())
+                && !self.pending_previews.contains(path)
             {
-                let image_path = path.clone();
-                let sender = self.preview_tx.clone();
-                let repaint_ctx = ui.ctx().clone();
-                std::thread::spawn(move || {
-                    let decoded = image::ImageReader::open(&image_path)
-                        .ok()
-                        .and_then(|reader| reader.decode().ok())
-                        .map(|image| {
-                            let image = image.thumbnail(640, 360).to_rgba8();
-                            let dimensions = [image.width() as usize, image.height() as usize];
-                            egui::ColorImage::from_rgba_unmultiplied(dimensions, image.as_raw())
-                        });
-                    let _ = sender.send((image_path, decoded));
-                    repaint_ctx.request_repaint();
-                });
+                let slot = self.preview_active.fetch_update(
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                    |active| (active < 2).then_some(active + 1),
+                );
+                if slot.is_ok() {
+                    self.pending_previews.insert(path.clone());
+                    let image_path = path.clone();
+                    let sender = self.preview_tx.clone();
+                    let repaint_ctx = ui.ctx().clone();
+                    let active_workers = Arc::clone(&self.preview_active);
+                    std::thread::spawn(move || {
+                        let decoded = image::ImageReader::open(&image_path)
+                            .ok()
+                            .and_then(|reader| reader.decode().ok())
+                            .map(|image| {
+                                let image = image.thumbnail(640, 360).to_rgba8();
+                                let dimensions = [image.width() as usize, image.height() as usize];
+                                egui::ColorImage::from_rgba_unmultiplied(dimensions, image.as_raw())
+                            });
+                        let _ = sender.send((image_path, decoded));
+                        active_workers.fetch_sub(1, Ordering::AcqRel);
+                        repaint_ctx.request_repaint();
+                    });
+                }
             }
             if let Some(texture) = self.preview_textures.get(path) {
                 let image_size = texture.size_vec2();
