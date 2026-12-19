@@ -2624,18 +2624,18 @@ impl GcLauncherApp {
                     2 => {
                         ui.columns(2, |cols| {
                             Self::card(&mut cols[0], |ui| {
-                                ui.heading(RichText::new("Prévia de conflitos").size(15.0));
+                                ui.heading(RichText::new("Análise de conflitos").size(15.0));
                                 ui.separator();
-                                for (name, detail, state) in [
-                                    ("content/cars/example", "Pasta já existente no destino", "Possível substituição"),
-                                    ("extension/config/example.ini", "Arquivo de configuração existente", "Mesclagem necessária"),
-                                    ("content/tracks/example", "Identificador duplicado", "Revisão necessária"),
-                                ] {
-                                    ui.label(RichText::new(name).strong().size(11.0));
-                                    ui.label(RichText::new(detail).size(10.0).color(MUTED));
-                                    ui.label(RichText::new(state).size(10.0).color(Color32::from_rgb(220, 170, 90)));
-                                    ui.separator();
-                                }
+                                ui.vertical_centered(|ui| {
+                                    ui.add_space(18.0);
+                                    ui.label(RichText::new("◇").size(32.0).color(MUTED));
+                                    ui.label(RichText::new("Nenhuma análise disponível").strong());
+                                    ui.label(RichText::new("Os conflitos só serão listados depois que um pacote real for analisado.").size(10.0).color(MUTED));
+                                    ui.add_space(12.0);
+                                });
+                                info_row(ui, "Carros e pistas", "Indexados");
+                                info_row(ui, "Arquivos de instalação", "Não analisados");
+                                info_row(ui, "Conflitos encontrados", "—");
                             });
                             Self::card(&mut cols[1], |ui| {
                                 ui.heading(RichText::new("Política de instalação").size(15.0));
@@ -2683,69 +2683,102 @@ impl GcLauncherApp {
                 });
             }
             "Clima" => {
+                let weather_items = self.weather_options.clone();
+                let weather_count = weather_items.len().to_string();
                 ui.columns(3, |cols| {
-                    Self::stat_card(&mut cols[0], "WEATHERFX", if self.weather_fx { "Ativo" } else { "Inativo" }, "Módulo CSP");
-                    Self::stat_card(&mut cols[1], "RAINFX", if self.rain_fx { "Ativo" } else { "Inativo" }, "Chuva e pista molhada");
-                    Self::stat_card(&mut cols[2], "PRESETS", "—", "Biblioteca detectável");
+                    Self::stat_card(&mut cols[0], "WEATHERFX", if self.weather_fx { "Ativo" } else { "Inativo" }, "Estado no launcher");
+                    Self::stat_card(&mut cols[1], "RAINFX", if self.rain_fx { "Ativo" } else { "Inativo" }, "Estado no launcher");
+                    Self::stat_card(&mut cols[2], "PRESETS", &weather_count, "Presets encontrados");
                 });
                 ui.add_space(12.0);
                 ui.columns(2, |cols| {
                     Self::card(&mut cols[0], |ui| {
-                        ui.heading(RichText::new("WeatherFX · biblioteca de clima").size(15.0));
-                        ui.separator();
-                        for (name, desc, tag) in [
-                            ("Clear", "Céu limpo e luz direta", "ENSOLARADO"),
-                            ("Few clouds", "Nebulosidade leve", "NUBLADO"),
-                            ("Mid clear", "Nuvens dispersas", "VARIÁVEL"),
-                            ("Overcast", "Céu encoberto", "FECHADO"),
-                            ("Light rain", "Chuva leve", "CHUVA"),
-                            ("Heavy rain", "Chuva intensa", "CHUVA"),
-                        ] {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(RichText::new(name).strong());
-                                    ui.label(RichText::new(desc).size(10.0).color(MUTED));
-                                });
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    ui.label(RichText::new(tag).size(9.0).color(ACCENT));
-                                });
+                        ui.horizontal(|ui| {
+                            ui.heading(RichText::new("Biblioteca de clima").size(15.0));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(RichText::new("INSTALADOS").size(9.0).strong().color(ACCENT));
                             });
-                            ui.separator();
+                        });
+                        ui.separator();
+                        ui.label(RichText::new("Selecione um preset para a próxima sessão do Quick Drive.").size(10.0).color(MUTED));
+                        ui.add_space(7.0);
+                        if weather_items.is_empty() {
+                            ui.vertical_centered(|ui| {
+                                ui.add_space(14.0);
+                                ui.label(RichText::new("Nenhum preset encontrado").strong());
+                                ui.label(RichText::new("Verifique content/weather e extension/weather.").size(10.0).color(MUTED));
+                                ui.add_space(14.0);
+                            });
+                        } else {
+                            for value in &weather_items {
+                                let selected = self.drive_weather.eq_ignore_ascii_case(value);
+                                let fill = if selected { Color32::from_rgb(38, 58, 75) } else { Color32::TRANSPARENT };
+                                egui::Frame::none()
+                                    .fill(fill)
+                                    .rounding(5.0)
+                                    .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+                                    .show(ui, |ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.vertical(|ui| {
+                                                ui.label(RichText::new(weather_label(value)).strong().size(11.0).color(TEXT));
+                                                ui.label(RichText::new(value).size(8.5).monospace().color(MUTED));
+                                            });
+                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                if ui.button(if selected { "✓ Selecionado" } else { "Usar preset" }).clicked() {
+                                                    self.drive_weather = value.clone();
+                                                    self.drive_random_weather = false;
+                                                    self.status_message = format!("Preset de clima selecionado: {}", weather_label(value));
+                                                }
+                                            });
+                                        });
+                                    });
+                                ui.add_space(3.0);
+                            }
                         }
-                        ui.label(RichText::new("Nomes ilustrativos; os presets reais serão lidos da pasta content/weather.").size(10.0).color(MUTED));
+                        ui.add_space(6.0);
+                        if ui.add_sized([ui.available_width(), 29.0], egui::Button::new("Abrir Quick Drive")).clicked() {
+                            self.page = Page::Drive;
+                        }
                     });
                     Self::card(&mut cols[1], |ui| {
-                        ui.heading(RichText::new("Integração e condições").size(15.0));
+                        ui.heading(RichText::new("Condições da sessão").size(15.0));
                         ui.separator();
-                        ui.checkbox(&mut self.weather_fx, "WeatherFX habilitado");
-                        ui.checkbox(&mut self.rain_fx, "RainFX habilitado");
-                        ui.add_space(8.0);
-                        let mut time = 13.0;
-                        let mut ambient = 22.0;
-                        let mut road = 28.0;
-                        let mut wind = 4.0;
-                        labeled_slider(ui, "Horário", time, 0.0..=24.0, " h");
-                        labeled_slider(ui, "Temperatura ambiente", ambient, 0.0..=45.0, " °C");
-                        labeled_slider(ui, "Temperatura da pista", road, 0.0..=60.0, " °C");
-                        labeled_slider(ui, "Intensidade do vento", wind, 0.0..=35.0, " km/h");
-                        ui.separator();
-                        info_row(ui, "CSP", if self.installation.as_ref().is_some_and(|a| a.has_csp) { "Detectado" } else { "Não detectado" });
-                        info_row(ui, "Pure / Sol", "Detecção pendente");
+                        info_row(ui, "Preset", weather_label(&self.drive_weather));
+                        info_row(ui, "Horário", if self.drive_random_time { "Aleatório" } else { &format!("{:02.0}:00", self.drive_time.floor()) });
+                        info_row(ui, "Temperatura ambiente", if self.drive_random_temperature { "Aleatória" } else { &format!("{:.0} °C", self.drive_temperature) });
+                        info_row(ui, "Temperatura da pista", if self.drive_custom_road_temperature { &format!("{:.0} °C", self.drive_road_temperature) } else { "Automática" });
+                        info_row(ui, "Vento", if self.drive_random_wind_speed { "Variável" } else { &format!("{:.0} km/h", self.drive_wind_speed) });
+                        info_row(ui, "Estado da pista", &self.drive_track_state);
+                        ui.add_space(10.0);
+                        ui.label(RichText::new("As condições exibidas são as atualmente selecionadas para o Quick Drive.").size(9.5).color(MUTED));
+                        ui.add_space(5.0);
+                        if ui.add_sized([ui.available_width(), 29.0], egui::Button::new("Editar condições no Quick Drive")).clicked() {
+                            self.page = Page::Drive;
+                        }
                     });
                 });
                 ui.add_space(12.0);
                 Self::card(ui, |ui| {
-                    ui.heading(RichText::new("RainFX · superfície da pista").size(15.0));
+                    ui.horizontal(|ui| {
+                        ui.heading(RichText::new("WeatherFX e RainFX").size(15.0));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.label(RichText::new("CUSTOM SHADERS PATCH").size(9.0).strong().color(ACCENT));
+                        });
+                    });
                     ui.separator();
                     ui.columns(3, |cols| {
-                        let mut wet = 0.0;
-                        let mut puddles = 0.0;
-                        let mut grip = 1.0;
-                        labeled_slider(&mut cols[0], "Umidade", wet, 0.0..=100.0, "%");
-                        labeled_slider(&mut cols[1], "Acúmulo de água", puddles, 0.0..=100.0, "%");
-                        labeled_slider(&mut cols[2], "Aderência", grip, 0.0..=1.0, "x");
+                        info_row(&mut cols[0], "CSP", if self.installation.as_ref().is_some_and(|installation| installation.has_csp) { "Detectado" } else { "Não detectado" });
+                        info_row(&mut cols[1], "WeatherFX", if self.weather_fx { "Habilitado no launcher" } else { "Desabilitado no launcher" });
+                        info_row(&mut cols[2], "RainFX", if self.rain_fx { "Habilitado no launcher" } else { "Desabilitado no launcher" });
                     });
-                    ui.label(RichText::new("Controles demonstrativos. A gravação de presets e parâmetros CSP ainda não está conectada.").size(10.0).color(MUTED));
+                    ui.add_space(7.0);
+                    ui.label(RichText::new("O painel mostra o estado local selecionado. A leitura e gravação dos parâmetros reais do CSP ainda não está conectada.").size(10.0).color(MUTED));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.button("Abrir configurações CSP").clicked() {
+                            self.page = Page::Settings;
+                            self.settings_page = SettingsPage::Csp;
+                        }
+                    });
                 });
             }
             "Showrooms" => {
