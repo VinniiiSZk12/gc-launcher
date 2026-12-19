@@ -1003,21 +1003,86 @@ impl GcLauncherApp {
                         }
                     }
                     1 => {
-                        ui.label(RichText::new(if cars { "SKINS DISPONÍVEIS" } else { "LAYOUTS DISPONÍVEIS" }).size(9.0).strong().color(MUTED));
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(if cars { "SKINS DISPONÍVEIS" } else { "LAYOUTS DISPONÍVEIS" }).size(9.0).strong().color(MUTED));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if let Some(entry) = selected_entry {
+                                    ui.label(RichText::new(format!("{} itens", entry.variants.len())).size(9.0).color(MUTED));
+                                }
+                            });
+                        });
                         if let Some(entry) = selected_entry {
-                            if entry.variants.is_empty() {
-                                ui.label(RichText::new(if cars { "Nenhuma skin encontrada na pasta skins." } else { "Nenhum layout adicional encontrado." }).size(9.0).color(MUTED));
-                            }
-                            for name in &entry.variants {
-                                ui.horizontal(|ui| {
-                                    let (rect, _) = ui.allocate_exact_size(Vec2::new(34.0, 27.0), egui::Sense::hover());
-                                    ui.painter().rect_filled(rect, 3.0, PANEL_ALT);
-                                    ui.vertical(|ui| {
-                                        ui.label(RichText::new(name).strong().size(10.0));
-                                        ui.label(RichText::new(if cars { "Diretório de skin" } else { "Layout com ui_track.json" }).size(8.0).color(MUTED));
+                            let variant_names = entry.variants.clone();
+                            let parent_path = entry.path.clone();
+                            if variant_names.is_empty() {
+                                Self::card(ui, |ui| {
+                                    ui.vertical_centered(|ui| {
+                                        ui.add_space(12.0);
+                                        ui.label(RichText::new(if cars { "▧" } else { "▤" }).size(25.0).color(MUTED));
+                                        ui.label(RichText::new(if cars { "Nenhuma skin encontrada" } else { "Nenhum layout adicional encontrado" }).strong());
+                                        ui.label(RichText::new(if cars { "As pinturas instaladas aparecerão nesta galeria." } else { "Os layouts encontrados nesta pista aparecerão aqui." }).size(9.0).color(MUTED));
+                                        ui.add_space(12.0);
                                     });
                                 });
-                                ui.add_space(4.0);
+                            } else {
+                                ui.columns(3, |columns| {
+                                    for (index, name) in variant_names.iter().enumerate() {
+                                        let column_index = index % 3;
+                                        let is_selected = if cars {
+                                            self.selected_skin == *name
+                                        } else {
+                                            self.selected_layout == *name
+                                        };
+                                        let preview_path = if cars {
+                                            Self::skin_preview_path(&parent_path, name)
+                                        } else {
+                                            Self::track_layout_preview_path(&parent_path, name)
+                                                .or_else(|| selected_entry.and_then(|entry| entry.preview_path.clone()))
+                                        };
+                                        let fill = if is_selected {
+                                            Color32::from_rgb(35, 48, 61)
+                                        } else {
+                                            PANEL
+                                        };
+                                        let outline = if is_selected {
+                                            Stroke::new(1.3, ACCENT)
+                                        } else {
+                                            Stroke::new(1.0, BORDER)
+                                        };
+                                        egui::Frame::none()
+                                            .fill(fill)
+                                            .stroke(outline)
+                                            .rounding(6.0)
+                                            .inner_margin(egui::Margin::same(7.0))
+                                            .show(&mut columns[column_index], |ui| {
+                                                ui.set_width(ui.available_width());
+                                                self.draw_content_preview(
+                                                    ui,
+                                                    preview_path.as_ref(),
+                                                    if cars { "SKIN PREVIEW" } else { "LAYOUT PREVIEW" },
+                                                    Vec2::new(ui.available_width(), 76.0),
+                                                    if cars { Page::Cars } else { Page::Tracks },
+                                                );
+                                                ui.add_space(5.0);
+                                                ui.label(RichText::new(name).strong().size(9.5).color(TEXT));
+                                                ui.label(RichText::new(if cars { "Livery" } else { "Circuit layout" }).size(8.0).color(MUTED));
+                                                ui.add_space(4.0);
+                                                if ui.add_sized(
+                                                    [ui.available_width(), 24.0],
+                                                    egui::Button::new(if is_selected { "✓  Selecionado" } else { "Selecionar" }),
+                                                ).clicked() {
+                                                    if cars {
+                                                        self.selected_skin = name.clone();
+                                                        self.status_message = format!("Skin selecionada: {name}");
+                                                    } else {
+                                                        self.selected_layout = name.clone();
+                                                        self.status_message = format!("Layout selecionado: {name}");
+                                                    }
+                                                }
+                                            });
+                                        columns[column_index].add_space(8.0);
+                                    }
+                                });
                             }
                         } else {
                             ui.label(RichText::new("Item não encontrado na instalação.").size(9.0).color(MUTED));
