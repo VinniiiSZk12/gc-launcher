@@ -110,7 +110,12 @@ fn write_managed_ini(
             .map_err(|error| format!("Não foi possível registrar a configuração gerada: {error}"))?;
     }
 
-    let mut output = fs::read_to_string(&target).unwrap_or_default();
+    let mut output = if target.is_file() {
+        fs::read_to_string(&target)
+            .map_err(|error| format!("Não foi possível ler {}: {error}", target.display()))?
+    } else {
+        String::new()
+    };
     for (section, key, value) in changes {
         output = set_ini_value(&output, section, key, value);
     }
