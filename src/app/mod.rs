@@ -2550,7 +2550,7 @@ impl GcLauncherApp {
                                 ui.label(RichText::new("PERFIL DE CONTROLE").size(9.0).strong().color(ACCENT));
                                 ui.add_space(6.0);
                                 ui.heading(RichText::new(if selected_control.is_empty() {
-                                    "Controles atuais do jogo"
+                                    "Controles atuais do jogo".to_owned()
                                 } else {
                                     controls_preset_label(&selected_control)
                                 }).size(15.0));
@@ -2559,7 +2559,7 @@ impl GcLauncherApp {
                                 egui::ComboBox::from_id_source("settings_controls_preset")
                                     .width(ui.available_width())
                                     .selected_text(if self.drive_controls_preset.is_empty() {
-                                        "Usar configuração atual"
+                                        "Usar configuração atual".to_owned()
                                     } else {
                                         controls_preset_label(&self.drive_controls_preset)
                                     })
