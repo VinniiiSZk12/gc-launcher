@@ -3135,37 +3135,19 @@ impl GcLauncherApp {
                 ui.add_space(12.0);
                 match active_tab {
                     0 => {
-                        let root = self.installation.as_ref().map(|installation| installation.root.clone());
-                        let count_directories = |path: std::path::PathBuf| {
-                            std::fs::read_dir(path)
-                                .ok()
-                                .into_iter()
-                                .flatten()
-                                .filter_map(Result::ok)
-                                .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
-                                .count()
-                        };
                         let car_count = self.cars_cache.len();
                         let track_count = self.tracks_cache.len();
                         let skin_count = self.cars_cache.iter().map(|entry| entry.variants.len()).sum::<usize>();
-                        let weather_count = if root.is_some() { self.weather_options.len() } else { 0 };
-                        let showroom_count = root.as_ref()
-                            .map(|root| count_directories(root.join("content").join("showroom")))
-                            .unwrap_or(0);
-                        let app_count = root.as_ref()
-                            .map(|root| {
-                                count_directories(root.join("apps").join("python"))
-                                    + count_directories(root.join("apps").join("lua"))
-                                    + count_directories(root.join("extension").join("lua").join("apps"))
-                            })
-                            .unwrap_or(0);
+                        let weather_count = if self.installation.is_some() { self.weather_options.len() } else { 0 };
+                        let showroom_count = "Abrir biblioteca";
+                        let app_count = "Explorar aplicativos";
                         let library_items = vec![
                             ("▣".to_owned(), "Carros".to_owned(), "Veículos e variantes instaladas".to_owned(), "content/cars".to_owned(), format!("{car_count} carros"), Page::Cars),
                             ("▤".to_owned(), "Pistas".to_owned(), "Circuitos e layouts detectados".to_owned(), "content/tracks".to_owned(), format!("{track_count} pistas"), Page::Tracks),
                             ("◈".to_owned(), "Skins".to_owned(), "Pinturas vinculadas aos carros".to_owned(), "content/cars/*/skins".to_owned(), format!("{skin_count} skins"), Page::Cars),
                             ("☁".to_owned(), "Clima".to_owned(), "Presets locais de tempo e céu".to_owned(), "content/weather".to_owned(), format!("{weather_count} presets"), Page::Weather),
-                            ("▧".to_owned(), "Showrooms".to_owned(), "Ambientes encontrados na instalação".to_owned(), "content/showroom".to_owned(), format!("{showroom_count} ambientes"), Page::Showrooms),
-                            ("⚙".to_owned(), "Aplicativos".to_owned(), "Apps Python e Lua encontrados".to_owned(), "apps / extension/lua/apps".to_owned(), format!("{app_count} diretórios"), Page::Apps),
+                            ("▧".to_owned(), "Showrooms".to_owned(), "Ambientes encontrados na instalação".to_owned(), "content/showroom".to_owned(), showroom_count.to_owned(), Page::Showrooms),
+                            ("⚙".to_owned(), "Aplicativos".to_owned(), "Apps Python e Lua encontrados".to_owned(), "apps / extension/lua/apps".to_owned(), app_count.to_owned(), Page::Apps),
                         ];
                         let query = self.section_search.trim().to_ascii_lowercase();
                         let visible_items = library_items.iter()
