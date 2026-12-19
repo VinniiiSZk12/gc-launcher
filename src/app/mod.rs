@@ -420,6 +420,11 @@ impl GcLauncherApp {
             });
         }
         let controls_preset_options = Vec::new();
+        let game_profile = crate::core::game_config::user_profile_directory().ok();
+        let loaded_video = game_profile.as_ref()
+            .and_then(|profile| crate::core::game_config::read_video_settings(profile).ok().flatten());
+        let loaded_audio = game_profile.as_ref()
+            .and_then(|profile| crate::core::game_config::read_audio_settings(profile).ok().flatten());
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(8);
         let drive_presets = saved_value("gc.drive_presets").and_then(|value| serde_json::from_str::<Vec<QuickDrivePreset>>(&value).ok()).unwrap_or_default();
@@ -478,19 +483,30 @@ impl GcLauncherApp {
             drive_auto_shifter: saved_bool("gc.drive_auto_shifter", false),
             drive_slipstream: saved_bool("gc.drive_slipstream", true),
             weather_fx: saved_bool("gc.weather_fx", true), rain_fx: saved_bool("gc.rain_fx", false),
-            fullscreen: saved_bool("gc.fullscreen", false),
-            vsync: saved_bool("gc.vsync", true),
-            video_resolution: saved_value("gc.video_resolution").unwrap_or_else(|| "1600 × 900".into()),
-            video_antialiasing: saved_value("gc.video_antialiasing").unwrap_or_else(|| "4x".into()),
-            video_anisotropic: saved_value("gc.video_anisotropic").unwrap_or_else(|| "8x".into()),
-            video_reflections: saved_value("gc.video_reflections").unwrap_or_else(|| "512 × 512".into()),
-            video_shadows: saved_value("gc.video_shadows").unwrap_or_else(|| "Médio".into()),
+            fullscreen: saved_bool("gc.fullscreen", loaded_video.as_ref().map(|settings| settings.fullscreen).unwrap_or(false)),
+            vsync: saved_bool("gc.vsync", loaded_video.as_ref().map(|settings| settings.vsync).unwrap_or(true)),
+            video_resolution: saved_value("gc.video_resolution").unwrap_or_else(|| loaded_video.as_ref()
+                .map(|settings| format!("{} × {}", settings.width, settings.height))
+                .unwrap_or_else(|| "1600 × 900".into())),
+            video_antialiasing: saved_value("gc.video_antialiasing").unwrap_or_else(|| match loaded_video.as_ref().map(|settings| settings.antialiasing).unwrap_or(4) {
+                2 => "2x", 4 => "4x", 8 => "8x", _ => "Desativado",
+            }.into()),
+            video_anisotropic: saved_value("gc.video_anisotropic").unwrap_or_else(|| match loaded_video.as_ref().map(|settings| settings.anisotropic).unwrap_or(8) {
+                4 => "4x", 8 => "8x", 16 => "16x", _ => "Desativado",
+            }.into()),
+            video_reflections: saved_value("gc.video_reflections").unwrap_or_else(|| {
+                let size = loaded_video.as_ref().map(|settings| settings.cubemap_size).unwrap_or(512);
+                format!("{size} × {size}")
+            }),
+            video_shadows: saved_value("gc.video_shadows").unwrap_or_else(|| match loaded_video.as_ref().map(|settings| settings.shadow_map_size).unwrap_or(2048) {
+                1024 => "Baixo", 4096 => "Alto", 6144 | 8192 => "Ultra", _ => "Médio",
+            }.into()),
             audio_output: saved_value("gc.audio_output").unwrap_or_else(|| "Padrão do sistema".into()),
-            audio_master_volume: saved_f32("gc.audio_master_volume", 80.0).clamp(0.0, 100.0),
-            audio_engine_volume: saved_f32("gc.audio_engine_volume", 85.0).clamp(0.0, 100.0),
-            audio_tyre_volume: saved_f32("gc.audio_tyre_volume", 75.0).clamp(0.0, 100.0),
-            audio_environment_volume: saved_f32("gc.audio_environment_volume", 70.0).clamp(0.0, 100.0),
-            audio_interface_volume: saved_f32("gc.audio_interface_volume", 65.0).clamp(0.0, 100.0),
+            audio_master_volume: saved_f32("gc.audio_master_volume", loaded_audio.as_ref().map(|settings| settings.master).unwrap_or(80.0)).clamp(0.0, 100.0),
+            audio_engine_volume: saved_f32("gc.audio_engine_volume", loaded_audio.as_ref().map(|settings| settings.engine).unwrap_or(85.0)).clamp(0.0, 100.0),
+            audio_tyre_volume: saved_f32("gc.audio_tyre_volume", loaded_audio.as_ref().map(|settings| settings.tyres).unwrap_or(75.0)).clamp(0.0, 100.0),
+            audio_environment_volume: saved_f32("gc.audio_environment_volume", loaded_audio.as_ref().map(|settings| settings.environment).unwrap_or(70.0)).clamp(0.0, 100.0),
+            audio_interface_volume: saved_f32("gc.audio_interface_volume", loaded_audio.as_ref().map(|settings| settings.interface).unwrap_or(65.0)).clamp(0.0, 100.0),
             ui_scale: saved_f32("gc.ui_scale", 1.0).clamp(0.8, 1.4), status_message: "GC Launcher · interface em desenvolvimento".into(),
             drive_time: saved_f32("gc.drive_time", 14.0).clamp(0.0, 23.99),
             drive_random_time: saved_bool("gc.drive_random_time", false),
