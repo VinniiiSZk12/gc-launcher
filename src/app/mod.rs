@@ -3862,7 +3862,7 @@ impl GcLauncherApp {
                                 info_row(&mut cols[2], "Manifesto", if manifest_exists { "Encontrado" } else { "Não encontrado" });
                             });
                             ui.add_space(10.0);
-                            ui.label(RichText::new("A leitura e gravação das opções reais do WeatherFX ainda não está conectada. O estado acima representa apenas a preferência mantida pela interface.").size(10.0).color(MUTED));
+                            ui.label(RichText::new("O estado é lido de weather_fx.ini quando o arquivo existe. Para alterar o jogo, use Configurações > Custom Shaders Patch e aplique com backup.").size(10.0).color(MUTED));
                             ui.add_space(8.0);
                             if ui.button("Abrir configurações do CSP").clicked() {
                                 self.page = Page::Settings;
@@ -3890,7 +3890,7 @@ impl GcLauncherApp {
                                 info_row(&mut cols[2], "Manifesto", if manifest_exists { "Encontrado" } else { "Não encontrado" });
                             });
                             ui.add_space(10.0);
-                            ui.label(RichText::new("O controle real de RainFX precisa ser ligado aos arquivos de configuração da versão instalada do CSP. Nenhum arquivo do jogo foi alterado por esta tela.").size(10.0).color(MUTED));
+                            ui.label(RichText::new("O estado é lido de rain_fx.ini quando o arquivo existe. Para alterar o jogo, use Configurações > Custom Shaders Patch e aplique com backup.").size(10.0).color(MUTED));
                             ui.add_space(8.0);
                             if ui.button("Abrir configurações do CSP").clicked() {
                                 self.page = Page::Settings;
