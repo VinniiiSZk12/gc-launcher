@@ -4145,7 +4145,8 @@ impl eframe::App for GcLauncherApp {
             self.preview_path_cache.clear();
             ctx.request_repaint();
         }
-        for (path, decoded) in self.preview_rx.try_iter() {
+        let decoded_previews = self.preview_rx.try_iter().collect::<Vec<_>>();
+        for (path, decoded) in decoded_previews {
             self.pending_previews.remove(&path);
             if let Some(image) = decoded {
                 self.evict_least_recent_preview(&path);
