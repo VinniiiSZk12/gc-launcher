@@ -961,10 +961,10 @@ impl GcLauncherApp {
         }
         ui.add_space(12.0);
         let count = self.installation.as_ref().map(|a| if cars { a.car_count } else { a.track_count }).unwrap_or(0);
-        let examples: Vec<crate::core::content::ContentEntry> = if cars {
-            self.cars_cache.as_ref().clone()
+        let examples: &[crate::core::content::ContentEntry] = if cars {
+            self.cars_cache.as_ref()
         } else {
-            self.tracks_cache.as_ref().clone()
+            self.tracks_cache.as_ref()
         };
         let query = (if cars { self.cars_search.trim() } else { self.tracks_search.trim() }).to_lowercase();
         let mut visible: Vec<_> = examples.iter().filter(|entry| {
@@ -992,7 +992,7 @@ impl GcLauncherApp {
                 .then_with(|| a.name.as_str().cmp(b.name.as_str())),
             _ => a.name.to_lowercase().cmp(&b.name.to_lowercase()),
         });
-        let selected_for_list = if cars { self.selected_car.clone() } else { self.selected_track.clone() };
+        let selected_for_list = if cars { self.selected_car.as_str() } else { self.selected_track.as_str() };
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{} de {count} itens", visible.len())).size(11.0).color(MUTED));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
