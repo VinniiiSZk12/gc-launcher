@@ -78,6 +78,87 @@ fn set_ini_value(source: &str, section: &str, key: &str, value: &str) -> String 
     result
 }
 
+fn ini_value(source: &str, section: &str, key: &str) -> Option<String> {
+    let mut current_section = String::new();
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            current_section = trimmed[1..trimmed.len() - 1].trim().to_owned();
+            continue;
+        }
+        if !current_section.eq_ignore_ascii_case(section)
+            || trimmed.is_empty()
+            || trimmed.starts_with(';')
+            || trimmed.starts_with('#')
+        {
+            continue;
+        }
+        if let Some((name, value)) = trimmed.split_once('=') {
+            if name.trim().eq_ignore_ascii_case(key) {
+                return Some(value.split(';').next().unwrap_or("").trim().to_owned());
+            }
+        }
+    }
+    None
+}
+
+fn parse_ini_u32(source: &str, section: &str, key: &str, default: u32) -> u32 {
+    ini_value(source, section, key)
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(default)
+}
+
+fn parse_ini_bool(source: &str, section: &str, key: &str, default: bool) -> bool {
+    match ini_value(source, section, key).as_deref().map(str::to_ascii_lowercase).as_deref() {
+        Some("1" | "true" | "yes" | "on") => true,
+        Some("0" | "false" | "no" | "off") => false,
+        _ => default,
+    }
+}
+
+fn parse_ini_percent(source: &str, key: &str, default: f32) -> f32 {
+    ini_value(source, "LEVELS", key)
+        .and_then(|value| value.parse::<f32>().ok())
+        .filter(|value| value.is_finite())
+        .map(|value| value.clamp(0.0, 2.0) * 100.0)
+        .unwrap_or(default)
+}
+
+pub fn read_video_settings(profile: &Path) -> Result<Option<VideoSettings>, String> {
+    let path = cfg_directory(profile).join("video.ini");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let source = fs::read_to_string(&path)
+        .map_err(|error| format!("Não foi possível ler {}: {error}", path.display()))?;
+    Ok(Some(VideoSettings {
+        width: parse_ini_u32(&source, "VIDEO", "WIDTH", 1600).clamp(640, 7680),
+        height: parse_ini_u32(&source, "VIDEO", "HEIGHT", 900).clamp(480, 4320),
+        fullscreen: parse_ini_bool(&source, "VIDEO", "FULLSCREEN", false),
+        vsync: parse_ini_bool(&source, "VIDEO", "VSYNC", true),
+        anisotropic: parse_ini_u32(&source, "VIDEO", "ANISOTROPIC", 8),
+        antialiasing: parse_ini_u32(&source, "VIDEO", "AASAMPLES", 4),
+        shadow_map_size: parse_ini_u32(&source, "VIDEO", "SHADOW_MAP_SIZE", 2048),
+        cubemap_size: parse_ini_u32(&source, "CUBEMAP", "SIZE", 512),
+    }))
+}
+
+pub fn read_audio_settings(profile: &Path) -> Result<Option<AudioSettings>, String> {
+    let path = cfg_directory(profile).join("audio.ini");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let source = fs::read_to_string(&path)
+        .map_err(|error| format!("Não foi possível ler {}: {error}", path.display()))?;
+    Ok(Some(AudioSettings {
+        master: parse_ini_percent(&source, "MASTER", 80.0),
+        engine: parse_ini_percent(&source, "ENGINE", 85.0),
+        tyres: parse_ini_percent(&source, "TYRES", 75.0),
+        environment: parse_ini_percent(&source, "WIND", 70.0),
+        interface: parse_ini_percent(&source, "UISOUNDS", 65.0),
+    }))
+}
+
 fn write_managed_ini(
     profile: &Path,
     filename: &str,
@@ -252,6 +333,38 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn reads_existing_video_and_audio_configuration() {
+        let temp = TestDirectory::new();
+        let cfg = cfg_directory(&temp.0);
+        fs::create_dir_all(&cfg).unwrap();
+        fs::write(
+            cfg.join("video.ini"),
+            "[VIDEO]\\nWIDTH=2560\\nHEIGHT=1440\\nFULLSCREEN=1\\nVSYNC=0\\nANISOTROPIC=16\\nAASAMPLES=8\\nSHADOW_MAP_SIZE=4096\\n[CUBEMAP]\\nSIZE=1024\\n",
+        ).unwrap();
+        fs::write(
+            cfg.join("audio.ini"),
+            "[LEVELS]\\nMASTER=1.0\\nENGINE=0.9\\nTYRES=0.8\\nWIND=0.7\\nUISOUNDS=0.6\\n",
+        ).unwrap();
+
+        let video = read_video_settings(&temp.0).unwrap().unwrap();
+        assert_eq!(video.width, 2560);
+        assert_eq!(video.height, 1440);
+        assert!(video.fullscreen);
+        assert!(!video.vsync);
+        assert_eq!(video.anisotropic, 16);
+        assert_eq!(video.antialiasing, 8);
+        assert_eq!(video.shadow_map_size, 4096);
+        assert_eq!(video.cubemap_size, 1024);
+
+        let audio = read_audio_settings(&temp.0).unwrap().unwrap();
+        assert_eq!(audio.master, 100.0);
+        assert_eq!(audio.engine, 90.0);
+        assert_eq!(audio.tyres, 80.0);
+        assert_eq!(audio.environment, 70.0);
+        assert_eq!(audio.interface, 60.0);
     }
 
     #[test]
