@@ -483,7 +483,7 @@ impl GcLauncherApp {
             video_resolution: saved_value("gc.video_resolution").unwrap_or_else(|| "1600 × 900".into()),
             video_antialiasing: saved_value("gc.video_antialiasing").unwrap_or_else(|| "4x".into()),
             video_anisotropic: saved_value("gc.video_anisotropic").unwrap_or_else(|| "8x".into()),
-            video_reflections: saved_value("gc.video_reflections").unwrap_or_else(|| "Médio".into()),
+            video_reflections: saved_value("gc.video_reflections").unwrap_or_else(|| "512 × 512".into()),
             video_shadows: saved_value("gc.video_shadows").unwrap_or_else(|| "Médio".into()),
             audio_output: saved_value("gc.audio_output").unwrap_or_else(|| "Padrão do sistema".into()),
             audio_master_volume: saved_f32("gc.audio_master_volume", 80.0).clamp(0.0, 100.0),
@@ -582,6 +582,85 @@ impl GcLauncherApp {
             self.drive_weather = self.weather_options.first().cloned().unwrap_or_else(|| "3_clear".into());
         }
         self.status_message = self.status.clone();
+    }
+
+    fn apply_video_settings(&mut self) {
+        use crate::core::game_config::VideoSettings;
+        let profile = match crate::core::game_config::user_profile_directory() {
+            Ok(profile) => profile,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
+        let dimensions = self.video_resolution.split('×').collect::<Vec<_>>();
+        let parsed = dimensions.first().and_then(|width| width.trim().parse::<u32>().ok())
+            .zip(dimensions.get(1).and_then(|height| height.trim().parse::<u32>().ok()));
+        let Some((width, height)) = parsed else {
+            self.status_message = "Resolução inválida. Selecione uma opção da lista.".into();
+            return;
+        };
+        let antialiasing = match self.video_antialiasing.as_str() {
+            "2x" => 2, "4x" => 4, "8x" => 8, _ => 0,
+        };
+        let anisotropic = match self.video_anisotropic.as_str() {
+            "4x" => 4, "8x" => 8, "16x" => 16, _ => 0,
+        };
+        let shadow_map_size = match self.video_shadows.as_str() {
+            "Baixo" => 1024, "Alto" => 4096, "Ultra" => 6144, _ => 2048,
+        };
+        let cubemap_size = self.video_reflections.split('×').next()
+            .and_then(|value| value.trim().parse::<u32>().ok())
+            .unwrap_or(512);
+        let settings = VideoSettings {
+            width, height,
+            fullscreen: self.fullscreen,
+            vsync: self.vsync,
+            anisotropic,
+            antialiasing,
+            shadow_map_size,
+            cubemap_size,
+        };
+        match crate::core::game_config::write_video_settings(&profile, &settings) {
+            Ok(path) => self.status_message = format!("Configurações de vídeo gravadas em {}. O backup original foi preservado.", path.display()),
+            Err(error) => self.status_message = format!("Falha ao aplicar vídeo: {error}"),
+        }
+    }
+
+    fn apply_audio_settings(&mut self) {
+        use crate::core::game_config::AudioSettings;
+        let profile = match crate::core::game_config::user_profile_directory() {
+            Ok(profile) => profile,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
+        let settings = AudioSettings {
+            master: self.audio_master_volume,
+            engine: self.audio_engine_volume,
+            tyres: self.audio_tyre_volume,
+            environment: self.audio_environment_volume,
+            interface: self.audio_interface_volume,
+        };
+        match crate::core::game_config::write_audio_settings(&profile, &settings) {
+            Ok(path) => self.status_message = format!("Níveis de áudio gravados em {}. O backup original foi preservado.", path.display()),
+            Err(error) => self.status_message = format!("Falha ao aplicar áudio: {error}"),
+        }
+    }
+
+    fn restore_game_config(&mut self, filename: &str) {
+        let profile = match crate::core::game_config::user_profile_directory() {
+            Ok(profile) => profile,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
+        match crate::core::game_config::restore_backup(&profile, filename) {
+            Ok(()) => self.status_message = format!("Configuração original de {filename} restaurada."),
+            Err(error) => self.status_message = format!("Falha ao restaurar {filename}: {error}"),
+        }
     }
 
     fn cached_setups_for_car(&mut self, car_id: &str, track_id: &str) -> Arc<Vec<String>> {
@@ -3038,7 +3117,7 @@ impl GcLauncherApp {
                                     .width(ui.available_width())
                                     .selected_text(format!("Reflexos · {}", self.video_reflections))
                                     .show_ui(ui, |ui| {
-                                        for value in ["Desativado", "Baixo", "Médio", "Alto"] {
+                                        for value in ["256 × 256", "512 × 512", "1024 × 1024", "2048 × 2048"] {
                                             ui.selectable_value(&mut self.video_reflections, value.to_owned(), value);
                                         }
                                     });
@@ -3056,9 +3135,28 @@ impl GcLauncherApp {
                                 if ui.button("Restaurar qualidade padrão").clicked() {
                                     self.video_antialiasing = "4x".into();
                                     self.video_anisotropic = "8x".into();
-                                    self.video_reflections = "Médio".into();
+                                    self.video_reflections = "512 × 512".into();
                                     self.video_shadows = "Médio".into();
                                 }
+                            });
+                        });
+                        Self::card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new("APLICAR AO ASSETTO CORSA").size(9.0).strong().color(ACCENT));
+                                    ui.label(RichText::new("Grava video.ini com backup do original, preservando as demais opções.").size(9.5).color(MUTED));
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if ui.button("Aplicar vídeo").clicked() {
+                                        self.apply_video_settings();
+                                    }
+                                    let has_backup = crate::core::game_config::user_profile_directory()
+                                        .map(|profile| crate::core::game_config::has_backup(&profile, "video.ini"))
+                                        .unwrap_or(false);
+                                    if ui.add_enabled(has_backup, egui::Button::new("Restaurar original")).clicked() {
+                                        self.restore_game_config("video.ini");
+                                    }
+                                });
                             });
                         });
                     },
@@ -3089,23 +3187,37 @@ impl GcLauncherApp {
                             Self::card(&mut cols[1], |ui| {
                                 ui.label(RichText::new("DISPOSITIVO DE SAÍDA").size(9.0).strong().color(ACCENT));
                                 ui.add_space(5.0);
-                                egui::ComboBox::from_id_source("audio_output")
-                                    .width(ui.available_width())
-                                    .selected_text(&self.audio_output)
-                                    .show_ui(ui, |ui| {
-                                        for value in ["Padrão do sistema", "Alto-falantes", "Fones de ouvido"] {
-                                            ui.selectable_value(&mut self.audio_output, value.to_owned(), value);
-                                        }
-                                    });
-                                ui.separator();
-                                info_row(ui, "Dispositivo ativo", "Gerenciado pelo sistema");
-                                info_row(ui, "Perfis adicionais", "Não configurados");
+                                ui.label(RichText::new("Saída de áudio").strong().size(11.0));
+                                info_row(ui, "Dispositivo", "Controlado pelo Android / Wine");
+                                info_row(ui, "Arquivo", "Documents / Assetto Corsa / cfg / audio.ini");
+                                info_row(ui, "Backup", if crate::core::game_config::user_profile_directory()
+                                    .map(|profile| crate::core::game_config::has_backup(&profile, "audio.ini"))
+                                    .unwrap_or(false) { "Disponível" } else { "Ainda não criado" });
                                 ui.add_space(8.0);
-                                ui.label(RichText::new("Os níveis e a saída são preferências locais salvas pelo GC Launcher. Eles ainda não alteram audio.ini nem o dispositivo ativo do Windows/Wine.").size(9.5).color(MUTED));
+                                ui.label(RichText::new("Os níveis abaixo são gravados em [LEVELS]. A escolha do dispositivo físico permanece sob controle do host.").size(9.5).color(MUTED));
                                 ui.add_space(7.0);
                                 if ui.button("Restaurar saída padrão").clicked() {
                                     self.audio_output = "Padrão do sistema".into();
                                 }
+                            });
+                        });
+                        Self::card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new("APLICAR AO ASSETTO CORSA").size(9.0).strong().color(ACCENT));
+                                    ui.label(RichText::new("Grava audio.ini com backup do original.").size(9.5).color(MUTED));
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if ui.button("Aplicar áudio").clicked() {
+                                        self.apply_audio_settings();
+                                    }
+                                    let has_backup = crate::core::game_config::user_profile_directory()
+                                        .map(|profile| crate::core::game_config::has_backup(&profile, "audio.ini"))
+                                        .unwrap_or(false);
+                                    if ui.add_enabled(has_backup, egui::Button::new("Restaurar original")).clicked() {
+                                        self.restore_game_config("audio.ini");
+                                    }
+                                });
                             });
                         });
                     },
