@@ -2608,9 +2608,21 @@ impl GcLauncherApp {
                 egui::TextEdit::singleline(&mut self.section_search).hint_text("Pesquisar nesta seção..."),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let _ = ui.button("↻ Atualizar");
-                let _ = ui.button("＋ Adicionar");
-                let _ = ui.button("⋯");
+                ui.menu_button("⋯", |ui| {
+                    if ui.button("Limpar pesquisa").clicked() {
+                        self.section_search.clear();
+                        ui.close_menu();
+                    }
+                    if ui.button("Reexaminar instalação").clicked() {
+                        self.refresh_detection();
+                        ui.close_menu();
+                    }
+                });
+                ui.add_enabled(false, egui::Button::new("＋ Adicionar"))
+                    .on_hover_text("O instalador de conteúdo ainda não está conectado.");
+                if ui.button("↻ Atualizar").clicked() {
+                    self.refresh_detection();
+                }
             });
         });
         ui.add_space(12.0);
