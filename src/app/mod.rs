@@ -15,6 +15,8 @@ const TEXT: Color32 = Color32::from_rgb(226, 229, 234);
 const MUTED: Color32 = Color32::from_rgb(145, 152, 163);
 const ACCENT: Color32 = Color32::from_rgb(64, 151, 220);
 const GREEN: Color32 = Color32::from_rgb(91, 183, 127);
+const MAX_PREVIEW_TEXTURES: usize = 48;
+const MAX_PREVIEW_TRACKED_PATHS: usize = 96;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page { Home, Drive, Cars, Tracks, Content, Weather, Showrooms, Apps, Downloads, Settings, About }
@@ -124,6 +126,16 @@ fn scan_applications(root: &std::path::Path) -> Vec<(String, String, PathBuf, us
     entries.sort_by_key(|(_, name, path, _, _)| (name.to_ascii_lowercase(), path.to_string_lossy().to_ascii_lowercase()));
     entries
 }
+
+type ContentScanResult = (
+    u64,
+    Vec<crate::core::content::ContentEntry>,
+    Vec<crate::core::content::ContentEntry>,
+    Vec<String>,
+    Vec<String>,
+    Vec<(String, PathBuf, Option<PathBuf>)>,
+    Vec<(String, String, PathBuf, usize, Option<PathBuf>)>,
+);
 
 fn default_weather_options() -> Vec<String> {
     vec![
@@ -369,8 +381,11 @@ pub struct GcLauncherApp {
     preview_rx: mpsc::Receiver<(PathBuf, Option<egui::ColorImage>)>,
     pending_previews: HashSet<PathBuf>,
     preview_active: Arc<AtomicUsize>,
-    content_scan_tx: mpsc::Sender<(Vec<crate::core::content::ContentEntry>, Vec<crate::core::content::ContentEntry>, Vec<String>, Vec<String>, Vec<(String, PathBuf, Option<PathBuf>)>, Vec<(String, String, PathBuf, usize, Option<PathBuf>)>)>,
-    content_scan_rx: mpsc::Receiver<(Vec<crate::core::content::ContentEntry>, Vec<crate::core::content::ContentEntry>, Vec<String>, Vec<String>, Vec<(String, PathBuf, Option<PathBuf>)>, Vec<(String, String, PathBuf, usize, Option<PathBuf>)>)>,
+    content_scan_tx: mpsc::Sender<ContentScanResult>,
+    content_scan_rx: mpsc::Receiver<ContentScanResult>,
+    content_scan_generation: u64,
+    preview_last_used: HashMap<PathBuf, u64>,
+    preview_clock: u64,
     showroom_cache: Arc<Vec<(String, PathBuf, Option<PathBuf>)>>,
     app_cache: Arc<Vec<(String, String, PathBuf, usize, Option<PathBuf>)>>,
     running_game: Option<Child>,
@@ -389,9 +404,11 @@ impl GcLauncherApp {
         let weather_options = Arc::new(default_weather_options());
         let (preview_tx, preview_rx) = mpsc::channel();
         let (content_scan_tx, content_scan_rx) = mpsc::channel();
+        let content_scan_generation = u64::from(installation.is_some());
         if let Some(found) = installation.as_ref() {
             let root = found.root.clone();
             let sender = content_scan_tx.clone();
+            let generation = content_scan_generation;
             std::thread::spawn(move || {
                 let cars = crate::core::content::scan_cars(&root.join("content").join("cars"));
                 let tracks = crate::core::content::scan_tracks(&root.join("content").join("tracks"));
@@ -399,7 +416,7 @@ impl GcLauncherApp {
                 let controls = scan_controls_presets();
                 let showrooms = scan_showrooms(&root);
                 let apps = scan_applications(&root);
-                let _ = sender.send((cars, tracks, weather, controls, showrooms, apps));
+                let _ = sender.send((generation, cars, tracks, weather, controls, showrooms, apps));
             });
         }
         let controls_preset_options = Vec::new();
@@ -436,7 +453,7 @@ impl GcLauncherApp {
                 .clamp(if matches!(saved_session, 0 | 1) { 0.0 } else { 1.0 }, 29.0)
         };
         Self {
-            installation, cars_cache, tracks_cache, showroom_cache: Arc::new(Vec::new()), app_cache: Arc::new(Vec::new()), status, page: Page::Drive, settings_page: SettingsPage::General,
+            installation, cars_cache, tracks_cache, showroom_cache: Arc::new(Vec::new()), app_cache: Arc::new(Vec::new()), content_scan_generation, preview_last_used: HashMap::new(), preview_clock: 0, status, page: Page::Drive, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Conditions, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: saved_value("gc.selected_car").unwrap_or_else(|| "ks_ferrari_sf15t".into()),
             selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
@@ -530,6 +547,11 @@ impl GcLauncherApp {
     fn refresh_detection(&mut self) {
         self.setup_cache.clear();
         self.preview_path_cache.clear();
+        self.preview_textures.clear();
+        self.preview_failures.clear();
+        self.pending_previews.clear();
+        self.preview_last_used.clear();
+        self.content_scan_generation = self.content_scan_generation.wrapping_add(1).max(1);
         self.installation = ac_root::detect();
         self.showroom_cache = Arc::new(Vec::new());
         self.app_cache = Arc::new(Vec::new());
@@ -538,6 +560,7 @@ impl GcLauncherApp {
             self.tracks_cache = Arc::new(Vec::new());
             let root = installation.root.clone();
             let sender = self.content_scan_tx.clone();
+            let generation = self.content_scan_generation;
             std::thread::spawn(move || {
                 let cars = crate::core::content::scan_cars(&root.join("content").join("cars"));
                 let tracks = crate::core::content::scan_tracks(&root.join("content").join("tracks"));
@@ -545,7 +568,7 @@ impl GcLauncherApp {
                 let controls = scan_controls_presets();
                 let showrooms = scan_showrooms(&root);
                 let apps = scan_applications(&root);
-                let _ = sender.send((cars, tracks, weather, controls, showrooms, apps));
+                let _ = sender.send((generation, cars, tracks, weather, controls, showrooms, apps));
             });
             self.status = "Instalação detectada · indexando conteúdo em segundo plano".into();
         } else {
@@ -1456,12 +1479,44 @@ impl GcLauncherApp {
         ui.label(RichText::new("A indexação básica está ativa. Imagens de prévia, especificações técnicas completas, setups e gerenciamento de skins ainda estão pendentes.").color(MUTED).size(10.0));
     }
 
+    fn touch_preview_path(&mut self, path: &PathBuf) {
+        self.preview_clock = self.preview_clock.wrapping_add(1);
+        self.preview_last_used.insert(path.clone(), self.preview_clock);
+        if self.preview_last_used.len() > MAX_PREVIEW_TRACKED_PATHS {
+            let oldest = self.preview_last_used.iter()
+                .filter(|(candidate, _)| *candidate != path)
+                .min_by_key(|(_, stamp)| *stamp)
+                .map(|(candidate, _)| candidate.clone());
+            if let Some(oldest) = oldest {
+                self.preview_last_used.remove(&oldest);
+                self.preview_textures.remove(&oldest);
+                self.preview_failures.remove(&oldest);
+            }
+        }
+    }
+
+    fn evict_least_recent_preview(&mut self, protected: &PathBuf) {
+        if self.preview_textures.len() < MAX_PREVIEW_TEXTURES {
+            return;
+        }
+        let oldest = self.preview_textures.keys()
+            .filter(|candidate| *candidate != protected)
+            .min_by_key(|candidate| self.preview_last_used.get(*candidate).copied().unwrap_or(0))
+            .cloned();
+        if let Some(oldest) = oldest {
+            self.preview_textures.remove(&oldest);
+            self.preview_last_used.remove(&oldest);
+            self.preview_failures.remove(&oldest);
+        }
+    }
+
     fn draw_content_preview(&mut self, ui: &mut egui::Ui, path: Option<&PathBuf>, label: &str, size: Vec2, open_page: Page) -> egui::Rect {
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
         if response.clicked() { self.page = open_page; }
         ui.painter().rect_filled(rect, 2.0, Color32::from_rgb(37, 40, 45));
         ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, BORDER));
         if let Some(path) = path {
+            self.touch_preview_path(path);
             if !self.preview_textures.contains_key(path)
                 && !self.preview_failures.contains(path)
                 && !self.pending_previews.contains(path)
@@ -4038,7 +4093,10 @@ impl eframe::App for GcLauncherApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         ctx.set_zoom_factor(self.ui_scale.clamp(0.8, 1.4));
-        for (cars, tracks, weather, controls, showrooms, apps) in self.content_scan_rx.try_iter() {
+        for (generation, cars, tracks, weather, controls, showrooms, apps) in self.content_scan_rx.try_iter() {
+            if generation != self.content_scan_generation {
+                continue;
+            }
             self.cars_cache = Arc::new(cars);
             self.tracks_cache = Arc::new(tracks);
             let mut merged_weather = default_weather_options();
@@ -4061,14 +4119,17 @@ impl eframe::App for GcLauncherApp {
         for (path, decoded) in self.preview_rx.try_iter() {
             self.pending_previews.remove(&path);
             if let Some(image) = decoded {
+                self.evict_least_recent_preview(&path);
                 let texture = ctx.load_texture(
                     path.to_string_lossy(),
                     image,
                     egui::TextureOptions::LINEAR,
                 );
-                self.preview_textures.insert(path, texture);
+                self.preview_textures.insert(path.clone(), texture);
+                self.touch_preview_path(&path);
             } else {
-                self.preview_failures.insert(path);
+                self.preview_failures.insert(path.clone());
+                self.touch_preview_path(&path);
             }
         }
         let finished = match self.running_game.as_mut() {
