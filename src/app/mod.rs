@@ -2499,12 +2499,83 @@ impl GcLauncherApp {
                         });
                     },
                     SettingsPage::Controls=>{
-                        ui.label(RichText::new("DISPOSITIVO ATIVO").size(9.0).strong().color(ACCENT));
-                        let mut input="Teclado";egui::ComboBox::from_id_source("input_device").selected_text(input).show_ui(ui,|ui|{for v in ["Teclado","Controle","Volante"]{ui.selectable_value(&mut input,v,v);}});
-                        ui.separator();ui.label(RichText::new("ASSISTENTE DE CONFIGURAÇÃO").size(9.0).strong().color(ACCENT));
-                        for (name,desc) in [("Direção","Eixo, zona morta e linearidade"),("Acelerador","Eixo e sensibilidade"),("Freio","Eixo, saturação e gamma"),("Embreagem","Eixo e ponto de atuação"),("Câmbio","Teclas e comandos sequenciais")]{
-                            ui.horizontal(|ui|{ui.vertical(|ui|{ui.label(RichText::new(name).strong());ui.label(RichText::new(desc).size(10.0).color(MUTED));});ui.with_layout(Layout::right_to_left(Align::Center),|ui|{let _=ui.button("Configurar");});});ui.separator();
-                        }
+                        let control_presets = self.controls_preset_options.clone();
+                        let selected_control = self.drive_controls_preset.clone();
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.label(RichText::new("PERFIL DE CONTROLE").size(9.0).strong().color(ACCENT));
+                                ui.add_space(6.0);
+                                ui.heading(RichText::new(if selected_control.is_empty() {
+                                    "Controles atuais do jogo"
+                                } else {
+                                    controls_preset_label(&selected_control)
+                                }).size(15.0));
+                                ui.label(RichText::new("Preset selecionado para sessões do Quick Drive.").size(10.0).color(MUTED));
+                                ui.add_space(10.0);
+                                egui::ComboBox::from_id_source("settings_controls_preset")
+                                    .width(ui.available_width())
+                                    .selected_text(if self.drive_controls_preset.is_empty() {
+                                        "Usar configuração atual"
+                                    } else {
+                                        controls_preset_label(&self.drive_controls_preset)
+                                    })
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(&mut self.drive_controls_preset, String::new(), "Usar configuração atual");
+                                        for preset in &control_presets {
+                                            ui.selectable_value(
+                                                &mut self.drive_controls_preset,
+                                                preset.clone(),
+                                                controls_preset_label(preset),
+                                            );
+                                        }
+                                    });
+                                ui.add_space(8.0);
+                                info_row(ui, "Presets encontrados", &control_presets.len().to_string());
+                                info_row(ui, "Configuração específica", if self.drive_specific_controls { "Ativada no Quick Drive" } else { "Desativada no Quick Drive" });
+                                if control_presets.is_empty() {
+                                    ui.add_space(8.0);
+                                    ui.label(RichText::new("Nenhum preset de controle foi encontrado em Documents / Assetto Corsa / cfg / controllers.").size(9.5).color(MUTED));
+                                }
+                            });
+                            Self::card(&mut cols[1], |ui| {
+                                ui.label(RichText::new("MAPEAMENTO DE COMANDOS").size(9.0).strong().color(ACCENT));
+                                ui.add_space(6.0);
+                                for (name, description) in [
+                                    ("Direção", "Eixo, zona morta e linearidade"),
+                                    ("Acelerador", "Eixo e sensibilidade"),
+                                    ("Freio", "Eixo, saturação e gamma"),
+                                    ("Embreagem", "Eixo e ponto de atuação"),
+                                    ("Câmbio", "Teclas e comandos sequenciais"),
+                                ] {
+                                    ui.horizontal(|ui| {
+                                        ui.vertical(|ui| {
+                                            ui.label(RichText::new(name).strong().size(10.5));
+                                            ui.label(RichText::new(description).size(9.0).color(MUTED));
+                                        });
+                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                            ui.label(RichText::new("CONFIGURADO NO JOGO").size(8.0).strong().color(MUTED));
+                                        });
+                                    });
+                                    ui.separator();
+                                }
+                                ui.add_space(6.0);
+                                ui.label(RichText::new("A leitura e edição dos eixos ainda não está conectada. Esta tela não altera o arquivo de controles do Assetto Corsa.").size(9.5).color(MUTED));
+                            });
+                        });
+                        ui.add_space(10.0);
+                        Self::card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new("QUICK DRIVE").size(9.0).strong().color(ACCENT));
+                                    ui.label(RichText::new("A configuração selecionada pode ser usada com controles específicos por sessão.").size(10.0).color(MUTED));
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    if ui.button("Abrir Quick Drive").clicked() {
+                                        self.page = Page::Drive;
+                                    }
+                                });
+                            });
+                        });
                     }
                     SettingsPage::Video=>{
                         ui.columns(2, |cols| {
