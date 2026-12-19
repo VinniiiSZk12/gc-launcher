@@ -3606,7 +3606,14 @@ impl eframe::App for GcLauncherApp {
                         if ui.button("↻").on_hover_text("Atualizar biblioteca local").clicked() {
                             self.refresh_detection();
                         }
-                        ui.label(RichText::new("● LOCAL").size(9.0).color(GREEN));
+                        let (connection_label, connection_color) = if self.running_game.is_some() {
+                            ("● GAME RUNNING", GREEN)
+                        } else if self.installation.is_some() {
+                            ("● AC DETECTED", GREEN)
+                        } else {
+                            ("○ AC NOT FOUND", Color32::from_rgb(225, 166, 83))
+                        };
+                        ui.label(RichText::new(connection_label).size(9.0).strong().color(connection_color));
                         ui.add_space(6.0);
                     });
                 });
