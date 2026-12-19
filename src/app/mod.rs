@@ -2969,56 +2969,70 @@ impl GcLauncherApp {
                             .cloned()
                             .collect::<Vec<_>>();
 
-                        ui.columns(2, |cols| {
-                            Self::card(&mut cols[0], |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.heading(RichText::new("Bibliotecas instaladas").size(15.0));
-                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        ui.label(RichText::new(format!("{} CATEGORIAS", visible_items.len())).size(9.0).strong().color(ACCENT));
-                                    });
+                        Self::card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.heading(RichText::new("Bibliotecas instaladas").size(15.0));
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(RichText::new(format!("{} CATEGORIAS", visible_items.len())).size(9.0).strong().color(ACCENT));
                                 });
-                                ui.separator();
-                                if visible_items.is_empty() {
-                                    ui.vertical_centered(|ui| {
-                                        ui.add_space(16.0);
-                                        ui.label(RichText::new("Nenhuma categoria corresponde à pesquisa.").size(10.0).color(MUTED));
-                                        ui.add_space(16.0);
-                                    });
-                                } else {
-                                    for (icon, label, desc, path, count, page) in &visible_items {
-                                        ui.horizontal(|ui| {
-                                            ui.label(RichText::new(icon).size(19.0).color(ACCENT));
-                                            ui.vertical(|ui| {
-                                                ui.label(RichText::new(label).strong());
-                                                ui.label(RichText::new(desc).size(10.0).color(MUTED));
-                                                ui.label(RichText::new(path).size(9.0).color(MUTED).monospace());
-                                            });
-                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            });
+                            ui.separator();
+                            if visible_items.is_empty() {
+                                ui.vertical_centered(|ui| {
+                                    ui.add_space(16.0);
+                                    ui.label(RichText::new("Nenhuma categoria corresponde à pesquisa.").size(10.0).color(MUTED));
+                                    ui.add_space(16.0);
+                                });
+                            } else {
+                                ui.columns(3, |cards| {
+                                    for (index, (icon, label, desc, path, count, page)) in visible_items.iter().enumerate() {
+                                        Self::card(&mut cards[index % 3], |ui| {
+                                            ui.set_min_height(126.0);
+                                            ui.horizontal(|ui| {
+                                                ui.label(RichText::new(icon).size(25.0).strong().color(ACCENT));
                                                 ui.vertical(|ui| {
-                                                    ui.label(RichText::new(count).size(9.5).strong().color(TEXT));
-                                                    if ui.small_button("Abrir").clicked() {
-                                                        self.page = *page;
-                                                    }
+                                                    ui.label(RichText::new(label).strong().size(12.0).color(TEXT));
+                                                    ui.label(RichText::new(count).size(9.0).strong().color(ACCENT));
                                                 });
                                             });
+                                            ui.add_space(5.0);
+                                            ui.label(RichText::new(desc).size(9.5).color(MUTED));
+                                            ui.label(RichText::new(path).size(8.0).monospace().color(MUTED));
+                                            ui.add_space(5.0);
+                                            if ui.add_sized([ui.available_width(), 24.0], egui::Button::new("Abrir biblioteca")).clicked() {
+                                                self.page = *page;
+                                            }
                                         });
-                                        ui.separator();
+                                        cards[index % 3].add_space(8.0);
                                     }
-                                }
-                            });
-                            Self::card(&mut cols[1], |ui| {
+                                });
+                            }
+                        });
+                        ui.add_space(10.0);
+                        Self::card(ui, |ui| {
+                            ui.horizontal(|ui| {
                                 ui.heading(RichText::new("Estado da instalação").size(15.0));
-                                ui.separator();
-                                info_row(ui, "Diretório do jogo", if self.installation.is_some() { "Detectado" } else { "Não detectado" });
-                                info_row(ui, "Carros", &car_count.to_string());
-                                info_row(ui, "Pistas", &track_count.to_string());
-                                info_row(ui, "Skins", &skin_count.to_string());
-                                info_row(ui, "Presets de clima", &weather_count.to_string());
-                                info_row(ui, "Itens desativados", &disabled_count.to_string());
-                                info_row(ui, "Conflitos", "Ainda não analisados");
-                                ui.add_space(10.0);
-                                ui.label(RichText::new("Os números refletem os tipos de conteúdo atualmente indexados. Showrooms e aplicativos são contados diretamente nas pastas locais; outras categorias ainda não possuem scanner próprio.").size(10.0).color(MUTED));
-                                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("↻  Reexaminar bibliotecas")).clicked() {
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(RichText::new(if self.installation.is_some() { "● CONECTADA" } else { "○ DESCONECTADA" })
+                                        .size(9.0).strong().color(if self.installation.is_some() { GREEN } else { MUTED }));
+                                });
+                            });
+                            ui.separator();
+                            ui.columns(4, |cols| {
+                                Self::stat_card(&mut cols[0], "CARROS", &car_count.to_string(), "Indexados");
+                                Self::stat_card(&mut cols[1], "PISTAS", &track_count.to_string(), "Indexadas");
+                                Self::stat_card(&mut cols[2], "SKINS", &skin_count.to_string(), "Encontradas");
+                                Self::stat_card(&mut cols[3], "CLIMA", &weather_count.to_string(), "Presets");
+                            });
+                            ui.add_space(7.0);
+                            ui.columns(2, |cols| {
+                                info_row(&mut cols[0], "Diretório do jogo", if let Some(root) = &root { &root.display().to_string() } else { "Não detectado" });
+                                info_row(&mut cols[1], "Itens desativados", &disabled_count.to_string());
+                            });
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(format!("{showroom_count} showrooms e {app_count} diretórios de aplicativos foram encontrados nas pastas locais. A análise de conflitos ainda não está disponível.")).size(9.5).color(MUTED));
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.button("↻  Reexaminar bibliotecas").clicked() {
                                     self.refresh_detection();
                                 }
                             });
