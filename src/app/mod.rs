@@ -325,6 +325,7 @@ pub struct GcLauncherApp {
     preview_tx: mpsc::Sender<(PathBuf, Option<egui::ColorImage>)>,
     preview_rx: mpsc::Receiver<(PathBuf, Option<egui::ColorImage>)>,
     pending_previews: HashSet<PathBuf>,
+    content_scan_tx: mpsc::Sender<(Vec<crate::core::content::ContentEntry>, Vec<crate::core::content::ContentEntry>, Vec<String>, Vec<String>)>,
     content_scan_rx: mpsc::Receiver<(Vec<crate::core::content::ContentEntry>, Vec<crate::core::content::ContentEntry>, Vec<String>, Vec<String>)>,
     running_game: Option<Child>,
     race_ini_restore: Option<RaceIniRestore>,
@@ -475,7 +476,7 @@ impl GcLauncherApp {
             selected_drive_preset,
             drive_preset_name,
             preview_textures: HashMap::new(), preview_failures: HashSet::new(), preview_path_cache: HashMap::new(), setup_cache: HashMap::new(),
-            weather_options, preview_tx, preview_rx, pending_previews: HashSet::new(), content_scan_rx,
+            weather_options, preview_tx, preview_rx, pending_previews: HashSet::new(), content_scan_tx, content_scan_rx,
             running_game: None, race_ini_restore: None, car_data_restore: None,
         }
     }
@@ -485,22 +486,28 @@ impl GcLauncherApp {
         self.preview_path_cache.clear();
         self.installation = ac_root::detect();
         if let Some(installation) = &self.installation {
-            self.cars_cache = Arc::new(crate::core::content::scan_cars(&installation.root.join("content").join("cars")));
-            self.tracks_cache = Arc::new(crate::core::content::scan_tracks(&installation.root.join("content").join("tracks")));
+            self.cars_cache = Arc::new(Vec::new());
+            self.tracks_cache = Arc::new(Vec::new());
+            let root = installation.root.clone();
+            let sender = self.content_scan_tx.clone();
+            std::thread::spawn(move || {
+                let cars = crate::core::content::scan_cars(&root.join("content").join("cars"));
+                let tracks = crate::core::content::scan_tracks(&root.join("content").join("tracks"));
+                let weather = scan_weather_options(&root);
+                let controls = scan_controls_presets();
+                let _ = sender.send((cars, tracks, weather, controls));
+            });
+            self.status = "Instalação detectada · indexando conteúdo em segundo plano".into();
         } else {
             self.cars_cache = Arc::new(Vec::new());
             self.tracks_cache = Arc::new(Vec::new());
+            self.weather_options = Arc::new(default_weather_options());
+            self.controls_preset_options.clear();
+            self.status = "Assetto Corsa não detectado nesta pasta".into();
         }
-        self.weather_options = Arc::new(self.installation.as_ref()
-            .map(|installation| scan_weather_options(&installation.root))
-            .unwrap_or_else(default_weather_options));
         if !weather_option_available(&self.weather_options, &self.drive_weather) {
             self.drive_weather = self.weather_options.first().cloned().unwrap_or_else(|| "3_clear".into());
         }
-        self.controls_preset_options = self.installation.as_ref()
-            .map(|_| scan_controls_presets())
-            .unwrap_or_default();
-        self.status = if self.installation.is_some() { "Instalação do Assetto Corsa detectada".into() } else { "Assetto Corsa não detectado nesta pasta".into() };
         self.status_message = self.status.clone();
     }
 
