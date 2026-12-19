@@ -1157,7 +1157,7 @@ impl GcLauncherApp {
             });
         }
         ui.add_space(12.0);
-        let selected_id = if cars { self.selected_car.clone() } else { self.selected_track.clone() };
+        let selected_id = if cars { self.selected_car.as_str() } else { self.selected_track.as_str() };
         let selected_entry = examples.iter().find(|entry| entry.id == selected_id);
         let selected_preview = selected_entry.and_then(|entry| {
             if cars {
