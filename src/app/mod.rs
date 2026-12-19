@@ -2535,8 +2535,10 @@ impl GcLauncherApp {
                                 ui.add_space(5.0);
                                 info_row(ui, "Estado", if self.installation.is_some() { "Encontrada" } else { "Não encontrada" });
                                 if let Some(ac) = &self.installation {
-                                    info_row(ui, "Pasta do jogo", &ac.root.display().to_string());
-                                    info_row(ui, "Executável", &ac.executable.display().to_string());
+                                    let game_root = ac.root.display().to_string();
+                                    let game_executable = ac.executable.display().to_string();
+                                    info_row(ui, "Pasta do jogo", &game_root);
+                                    info_row(ui, "Executável", &game_executable);
                                     info_row(ui, "Carros", &ac.car_count.to_string());
                                     info_row(ui, "Pistas", &ac.track_count.to_string());
                                 } else {
