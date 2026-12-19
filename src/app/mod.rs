@@ -780,56 +780,136 @@ impl GcLauncherApp {
         });
         ui.add_space(8.0);
         let selected_for_list = if cars { self.selected_car.clone() } else { self.selected_track.clone() };
-        egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).rounding(4.0).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(if cars { "VEÍCULO" } else { "CIRCUITO" }).size(9.0).strong().color(MUTED));
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new("IDENTIFICADOR / INFORMAÇÕES").size(9.0).strong().color(MUTED));
-                });
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("{} de {count} itens", visible.len())).size(11.0).color(MUTED));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new(if query.is_empty() { "BIBLIOTECA LOCAL" } else { "RESULTADOS DA PESQUISA" }).size(9.0).strong().color(ACCENT));
             });
-            ui.separator();
-            for entry in &visible {
+        });
+        ui.add_space(8.0);
+
+        ui.columns(3, |columns| {
+            for (index, entry) in visible.iter().enumerate() {
+                let column_index = index % 3;
                 let selected = entry.id == selected_for_list;
-                let fill = if selected { Color32::from_rgb(39, 61, 79) } else { Color32::TRANSPARENT };
-                egui::Frame::none().fill(fill).inner_margin(egui::Margin::symmetric(8.0, 5.0)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        let (rect, _) = ui.allocate_exact_size(Vec2::new(76.0, 46.0), egui::Sense::hover());
-                        ui.painter().rect_filled(rect, 3.0, Color32::from_rgb(44, 50, 58));
-                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER,
-                            if cars { "CAR" } else { "MAP" }, FontId::proportional(10.0), MUTED);
-                        ui.vertical(|ui| {
-                            let title = ui.selectable_label(selected, RichText::new(&entry.name).strong().size(12.0));
-                            if title.clicked() {
-                                if cars { self.selected_car = entry.id.clone(); } else { self.selected_track = entry.id.clone(); }
+                let is_favorite = self.favorite_items.iter().any(|favorite| favorite == &entry.id);
+                let entry_meta = if cars {
+                    [entry.brand.as_str(), entry.category.as_str(), entry.year.as_str()]
+                        .into_iter()
+                        .filter(|part| !part.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                } else if entry.category.is_empty() {
+                    format!("{} layouts disponíveis", entry.variants.len())
+                } else {
+                    format!("{} · {} layouts", entry.category, entry.variants.len())
+                };
+                let card_fill = if selected { Color32::from_rgb(35, 48, 61) } else { PANEL };
+                let card_stroke = if selected {
+                    Stroke::new(1.4, ACCENT)
+                } else {
+                    Stroke::new(1.0, BORDER)
+                };
+
+                egui::Frame::none()
+                    .fill(card_fill)
+                    .stroke(card_stroke)
+                    .rounding(8.0)
+                    .inner_margin(egui::Margin::same(10.0))
+                    .show(&mut columns[column_index], |ui| {
+                        ui.set_width(ui.available_width());
+                        let preview_size = Vec2::new(ui.available_width(), 132.0);
+                        self.draw_content_preview(
+                            ui,
+                            entry.preview_path.as_ref(),
+                            if cars { "CAR PREVIEW" } else { "TRACK PREVIEW" },
+                            preview_size,
+                            if cars { Page::Cars } else { Page::Tracks },
+                        );
+                        ui.add_space(7.0);
+
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                let title = ui.selectable_label(
+                                    selected,
+                                    RichText::new(&entry.name).strong().size(13.0).color(TEXT),
+                                );
+                                if title.clicked() {
+                                    if cars {
+                                        self.selected_car = entry.id.clone();
+                                    } else {
+                                        self.selected_track = entry.id.clone();
+                                    }
+                                    self.status_message = format!("Selecionado: {}", entry.id);
+                                }
+                                ui.label(
+                                    RichText::new(if entry_meta.is_empty() { entry.id.as_str() } else { entry_meta.as_str() })
+                                        .size(9.5)
+                                        .color(MUTED),
+                                );
+                            });
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                if ui.small_button(if is_favorite { "★" } else { "☆" })
+                                    .on_hover_text(if is_favorite { "Remover dos favoritos" } else { "Adicionar aos favoritos" })
+                                    .clicked()
+                                {
+                                    if is_favorite {
+                                        self.favorite_items.retain(|favorite| favorite != &entry.id);
+                                    } else {
+                                        self.favorite_items.push(entry.id.clone());
+                                    }
+                                }
+                            });
+                        });
+
+                        ui.add_space(5.0);
+                        ui.horizontal(|ui| {
+                            let state_color = if entry.enabled {
+                                GREEN
+                            } else {
+                                Color32::from_rgb(225, 166, 83)
+                            };
+                            ui.label(
+                                RichText::new(if entry.enabled { "● INSTALADO" } else { "● DESATIVADO" })
+                                    .size(8.0)
+                                    .strong()
+                                    .color(state_color),
+                            );
+                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                ui.label(RichText::new(&entry.id).size(8.5).monospace().color(MUTED));
+                            });
+                        });
+
+                        ui.add_space(7.0);
+                        ui.horizontal(|ui| {
+                            if ui.add_sized([ui.available_width() * 0.46, 27.0], egui::Button::new("Selecionar"))
+                                .clicked()
+                            {
+                                if cars {
+                                    self.selected_car = entry.id.clone();
+                                } else {
+                                    self.selected_track = entry.id.clone();
+                                }
                                 self.status_message = format!("Selecionado: {}", entry.id);
                             }
-                            let meta = if cars {
-                                [entry.brand.as_str(), entry.category.as_str(), entry.year.as_str()]
-                                    .into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")
-                            } else if entry.category.is_empty() {
-                                format!("{} layouts", entry.variants.len())
-                            } else {
-                                format!("{} · {} layouts", entry.category, entry.variants.len())
-                            };
-                            ui.label(RichText::new(if meta.is_empty() { entry.id.as_str() } else { meta.as_str() }).size(10.0).color(MUTED));
-                            if !entry.enabled {
-                                ui.label(RichText::new("DESATIVADO").size(8.0).strong().color(Color32::from_rgb(225, 166, 83)));
+                            if ui.add_sized([ui.available_width(), 27.0], egui::Button::new("Quick Drive"))
+                                .clicked()
+                            {
+                                if cars {
+                                    self.selected_car = entry.id.clone();
+                                    self.drive_tab = DriveTab::Car;
+                                } else {
+                                    self.selected_track = entry.id.clone();
+                                    self.drive_tab = DriveTab::Track;
+                                }
+                                self.page = Page::Drive;
                             }
-                        });
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let is_favorite = self.favorite_items.iter().any(|favorite| favorite == &entry.id);
-                            if ui.small_button(if is_favorite { "★" } else { "☆" }).clicked() {
-                                if is_favorite { self.favorite_items.retain(|favorite| favorite != &entry.id); }
-                                else { self.favorite_items.push(entry.id.clone()); }
-                            }
-                            ui.label(RichText::new(&entry.id).size(9.0).color(MUTED));
                         });
                     });
-                });
-                ui.separator();
+                columns[column_index].add_space(10.0);
             }
         });
+        ui.add_space(4.0);
         if visible.is_empty() {
             Self::card(ui, |ui| {
                 ui.vertical_centered(|ui| {
@@ -2882,27 +2962,29 @@ impl eframe::App for GcLauncherApp {
                     ui.label(RichText::new("GC").strong().size(21.0).color(ACCENT));
                     ui.separator();
                     let nav = [
+                        (Page::Home, "HOME"),
                         (Page::Drive, "DRIVE"),
                         (Page::Cars, "CONTENT"),
+                        (Page::Weather, "WEATHER"),
+                        (Page::Showrooms, "SHOWROOMS"),
+                        (Page::Apps, "APPS"),
                         (Page::Downloads, "DOWNLOADS"),
-                        (Page::Settings, "CM SETTINGS"),
-                        (Page::Settings, "AC SETTINGS"),
-                        (Page::Settings, "CSP SETTINGS"),
+                        (Page::Settings, "SETTINGS"),
                     ];
                     for (page, label) in nav {
-                        let selected = self.page == page;
+                        let selected = match page {
+                            Page::Cars => matches!(self.page, Page::Cars | Page::Tracks | Page::Content),
+                            _ => self.page == page,
+                        };
                         if ui.add_sized(
-                            [ui.fonts(|f| f.layout_no_wrap(label.into(), FontId::proportional(11.0), TEXT).size().x + 22.0), 34.0],
-                            egui::Button::new(RichText::new(label).strong().size(11.0).color(if selected { ACCENT } else { TEXT }))
+                            [ui.fonts(|f| f.layout_no_wrap(label.into(), FontId::proportional(10.5), TEXT).size().x + 20.0), 34.0],
+                            egui::Button::new(RichText::new(label).strong().size(10.5).color(if selected { ACCENT } else { TEXT }))
                                 .fill(if selected { PANEL_ALT } else { Color32::TRANSPARENT })
                                 .stroke(if selected { Stroke::new(1.0, ACCENT) } else { Stroke::NONE }),
                         ).clicked() {
-                            self.page = page;
-                            match label {
-                                "AC SETTINGS" => self.settings_page = SettingsPage::Assetto,
-                                "CSP SETTINGS" => self.settings_page = SettingsPage::Csp,
-                                "CM SETTINGS" => self.settings_page = SettingsPage::General,
-                                _ => {}
+                            self.page = if page == Page::Cars { Page::Cars } else { page };
+                            if page == Page::Settings {
+                                self.settings_page = SettingsPage::General;
                             }
                         }
                     }
