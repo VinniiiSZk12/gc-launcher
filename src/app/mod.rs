@@ -368,11 +368,9 @@ impl GcLauncherApp {
         let saved_f32 = |key: &str, default: f32| saved_value(key).and_then(|value| value.parse::<f32>().ok()).unwrap_or(default);
         let saved_bool = |key: &str, default: bool| saved_value(key).and_then(|value| value.parse::<bool>().ok()).unwrap_or(default);
         let saved_weather = saved_value("gc.drive_weather").unwrap_or_else(|| "3_clear".into());
-        let drive_weather = if weather_option_available(&weather_options, &saved_weather) {
-            saved_weather
-        } else {
-            weather_options.first().cloned().unwrap_or_else(|| "3_clear".into())
-        };
+        // Preserve the user's saved weather while the installed presets are
+        // being indexed in the background. The result is validated when scanning ends.
+        let drive_weather = saved_weather;
         let saved_wind_speed = saved_f32("gc.drive_wind_speed", 4.0).clamp(0.0, 35.0);
         let drive_wind_speed_min = saved_f32("gc.drive_wind_speed_min", saved_wind_speed).clamp(0.0, 35.0);
         let drive_wind_speed_max = saved_f32("gc.drive_wind_speed_max", saved_wind_speed).clamp(drive_wind_speed_min, 35.0);
@@ -4047,6 +4045,9 @@ impl eframe::App for GcLauncherApp {
             }
             merged_weather.sort_by_key(|name| name.to_ascii_lowercase());
             self.weather_options = Arc::new(merged_weather);
+            if !weather_option_available(&self.weather_options, &self.drive_weather) {
+                self.drive_weather = self.weather_options.first().cloned().unwrap_or_else(|| "3_clear".into());
+            }
             self.controls_preset_options = controls;
             self.preview_path_cache.clear();
             ctx.request_repaint();
