@@ -1174,7 +1174,18 @@ impl GcLauncherApp {
                 ui.separator();
                 ui.horizontal(|ui| {
                     for (i, label) in (if cars { ["Visão geral", "Skins", "Dados", "Setups"] } else { ["Visão geral", "Layouts", "Pits", "Dados"] }).iter().enumerate() {
-                        if ui.selectable_label(selected_detail_tab == i, *label).clicked() { selected_detail_tab = i; }
+                        let active = selected_detail_tab == i;
+                        let tab = egui::Button::new(
+                            RichText::new(*label)
+                                .size(9.0)
+                                .strong()
+                                .color(if active { ACCENT } else { MUTED }),
+                        )
+                        .fill(if active { PANEL_ALT } else { Color32::TRANSPARENT })
+                        .stroke(if active { Stroke::new(1.0, ACCENT) } else { Stroke::NONE });
+                        if ui.add(tab).clicked() {
+                            selected_detail_tab = i;
+                        }
                     }
                 });
                 ui.add_space(8.0);
