@@ -319,6 +319,7 @@ pub struct GcLauncherApp {
     drive_controls_preset: String, controls_preset_options: Vec<String>,
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
+    preview_path_cache: HashMap<String, Option<PathBuf>>,
     setup_cache: HashMap<String, Vec<String>>,
     weather_options: Arc<Vec<String>>,
     preview_tx: mpsc::Sender<(PathBuf, Option<egui::ColorImage>)>,
@@ -469,7 +470,7 @@ impl GcLauncherApp {
             drive_presets,
             selected_drive_preset,
             drive_preset_name,
-            preview_textures: HashMap::new(), preview_failures: HashSet::new(), setup_cache: HashMap::new(),
+            preview_textures: HashMap::new(), preview_failures: HashSet::new(), preview_path_cache: HashMap::new(), setup_cache: HashMap::new(),
             weather_options, preview_tx, preview_rx, pending_previews: HashSet::new(),
             running_game: None, race_ini_restore: None, car_data_restore: None,
         }
@@ -477,6 +478,7 @@ impl GcLauncherApp {
 
     fn refresh_detection(&mut self) {
         self.setup_cache.clear();
+        self.preview_path_cache.clear();
         self.installation = ac_root::detect();
         if let Some(installation) = &self.installation {
             self.cars_cache = Arc::new(crate::core::content::scan_cars(&installation.root.join("content").join("cars")));
@@ -1906,12 +1908,26 @@ impl GcLauncherApp {
         if !track_layouts.contains(&self.selected_layout) {
             self.selected_layout = track_layouts.first().cloned().unwrap_or_default();
         }
-        let car_preview = selected_car_entry.and_then(|entry| {
-            Self::skin_preview_path(&entry.path, &self.selected_skin).or_else(|| entry.preview_path.clone())
-        });
-        let track_preview = selected_track_entry.and_then(|entry| {
-            Self::track_layout_preview_path(&entry.path, &self.selected_layout).or_else(|| entry.preview_path.clone())
-        });
+        let car_preview_key = format!("car:{selected_car_id}:{}", self.selected_skin);
+        let car_preview = if let Some(cached) = self.preview_path_cache.get(&car_preview_key) {
+            cached.clone()
+        } else {
+            let resolved = selected_car_entry.and_then(|entry| {
+                Self::skin_preview_path(&entry.path, &self.selected_skin).or_else(|| entry.preview_path.clone())
+            });
+            self.preview_path_cache.insert(car_preview_key, resolved.clone());
+            resolved
+        };
+        let track_preview_key = format!("track:{selected_track_id}:{}", self.selected_layout);
+        let track_preview = if let Some(cached) = self.preview_path_cache.get(&track_preview_key) {
+            cached.clone()
+        } else {
+            let resolved = selected_track_entry.and_then(|entry| {
+                Self::track_layout_preview_path(&entry.path, &self.selected_layout).or_else(|| entry.preview_path.clone())
+            });
+            self.preview_path_cache.insert(track_preview_key, resolved.clone());
+            resolved
+        };
 
         // CM Quick Drive is organized as a compact selector/conditions strip,
         // a narrow information-and-assists column, a session-mode frame and a bottom action row.
