@@ -578,7 +578,7 @@ impl GcLauncherApp {
             .map(|entry| entry.name.clone())
             .unwrap_or_else(|| "Nenhuma pista selecionada".into());
         let csp = self.installation.as_ref().is_some_and(|installation| installation.has_csp);
-        let favorites = self.cars_cache.iter()
+        let all_favorites = self.cars_cache.iter()
             .filter(|entry| self.favorite_items.contains(&entry.id))
             .map(|entry| (true, entry.id.clone(), entry.name.clone(), entry.preview_path.clone()))
             .chain(
@@ -586,8 +586,9 @@ impl GcLauncherApp {
                     .filter(|entry| self.favorite_items.contains(&entry.id))
                     .map(|entry| (false, entry.id.clone(), entry.name.clone(), entry.preview_path.clone()))
             )
-            .take(8)
             .collect::<Vec<_>>();
+        let favorite_count = all_favorites.len();
+        let favorites = all_favorites.into_iter().take(8).collect::<Vec<_>>();
 
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -654,7 +655,7 @@ impl GcLauncherApp {
             .show(ui, |ui| {
                 Self::stat_card(ui, "CARROS", &car_count.to_string(), "Conteúdo indexado");
                 Self::stat_card(ui, "PISTAS", &track_count.to_string(), "Circuitos encontrados");
-                Self::stat_card(ui, "CUSTOM SHADERS PATCH", if csp { "Detectado" } else { "Ausente" }, "Extensão gráfica");
+                Self::stat_card(ui, "CUSTOM SHADERS PATCH", if csp { "Detectado" } else if detected { "Não detectado" } else { "—" }, "Extensão gráfica");
                 Self::stat_card(ui, "INSTALAÇÃO", if detected { "Conectada" } else { "Pendente" }, "Estado local");
                 ui.end_row();
             });
@@ -664,7 +665,7 @@ impl GcLauncherApp {
             ui.horizontal(|ui| {
                 ui.heading(RichText::new("Favoritos").size(15.0).strong());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.label(RichText::new(format!("{} SALVOS", favorites.len())).size(9.0).strong().color(ACCENT));
+                    ui.label(RichText::new(format!("{favorite_count} SALVOS",)).size(9.0).strong().color(ACCENT));
                 });
             });
             ui.separator();
