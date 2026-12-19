@@ -4027,16 +4027,17 @@ impl eframe::App for GcLauncherApp {
                     ui.separator();
                     let nav = [
                         (Page::Drive, "DRIVE"),
+                        (Page::Showrooms, "MEDIA"),
                         (Page::Cars, "CONTENT"),
-                        (Page::Weather, "WEATHER"),
-                        (Page::Showrooms, "SHOWROOMS"),
-                        (Page::Apps, "APPS"),
-                        (Page::Downloads, "DOWNLOADS"),
                         (Page::Settings, "SETTINGS"),
+                        (Page::About, "ABOUT"),
                     ];
                     for (page, label) in nav {
                         let selected = match page {
-                            Page::Cars => matches!(self.page, Page::Cars | Page::Tracks | Page::Content),
+                            Page::Cars => matches!(
+                                self.page,
+                                Page::Cars | Page::Tracks | Page::Content | Page::Weather | Page::Apps | Page::Downloads
+                            ),
                             _ => self.page == page,
                         };
                         if ui.add_sized(
@@ -4082,9 +4083,16 @@ impl eframe::App for GcLauncherApp {
                     }
                     let (items, selected_index): (&[&str], usize) = match self.page {
                         Page::Drive => (&["Quick"], 0),
-                        Page::Cars | Page::Tracks => (
-                            &["Cars", "Tracks", "Content Manager"],
-                            if self.page == Page::Cars { 0 } else { 1 },
+                        Page::Cars | Page::Tracks | Page::Weather | Page::Apps | Page::Downloads => (
+                            &["Cars", "Tracks", "Weather", "Apps", "Downloads", "Installed"],
+                            match self.page {
+                                Page::Cars => 0,
+                                Page::Tracks => 1,
+                                Page::Weather => 2,
+                                Page::Apps => 3,
+                                Page::Downloads => 4,
+                                _ => 5,
+                            },
                         ),
                         Page::Content => (
                             &["Installed", "Updates", "Conflicts", "History"],
@@ -4125,6 +4133,7 @@ impl eframe::App for GcLauncherApp {
                                 selected,
                             )
                         }
+                        Page::About => (&["About"], 0),
                         _ => (&["Overview"], 0),
                     };
 
@@ -4145,14 +4154,18 @@ impl eframe::App for GcLauncherApp {
                         if ui.add(tab_button).clicked() {
                             match self.page {
                                 Page::Drive => {}
-                                Page::Cars | Page::Tracks => match index {
-                                    0 => self.page = Page::Cars,
-                                    1 => self.page = Page::Tracks,
-                                    2 => {
-                                        self.page = Page::Content;
+                                Page::Cars | Page::Tracks | Page::Weather | Page::Apps | Page::Downloads => {
+                                    self.page = match index {
+                                        0 => Page::Cars,
+                                        1 => Page::Tracks,
+                                        2 => Page::Weather,
+                                        3 => Page::Apps,
+                                        4 => Page::Downloads,
+                                        _ => Page::Content,
+                                    };
+                                    if self.page == Page::Content {
                                         self.content_tab = 0;
                                     }
-                                    _ => {}
                                 },
                                 Page::Content => self.content_tab = index,
                                 Page::Weather => self.weather_tab = index,
@@ -4171,7 +4184,8 @@ impl eframe::App for GcLauncherApp {
                                         _ => SettingsPage::Developer,
                                     };
                                 }
-                                Page::Home | Page::About => self.page = Page::Home,
+                                Page::Home => self.page = Page::Drive,
+                                Page::About => {},
                             }
                         }
                     }
