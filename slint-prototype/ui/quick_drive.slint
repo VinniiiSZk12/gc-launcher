@@ -1,0 +1,567 @@
+import { Button, CheckBox, Slider } from "std-widgets.slint";
+
+component TinyLabel inherits Text {
+    in property <string> value;
+    text: value;
+    color: #92979e;
+    font-family: "Segoe UI";
+    font-size: 11px;
+    vertical-alignment: center;
+}
+
+component HeaderText inherits Text {
+    in property <string> value;
+    text: value;
+    color: #e5e7e9;
+    font-family: "Segoe UI";
+    font-size: 14px;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
+component NavButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    height: 48px;
+    background: selected ? #30343a : #202327;
+    border-width: 0px;
+    Rectangle {
+        x: 0px;
+        y: parent.height - 2px;
+        width: parent.width;
+        height: 2px;
+        background: selected ? #c9a45b : transparent;
+    }
+    Text {
+        text: root.label;
+        color: root.selected ? #f0f1f2 : #a3a8ae;
+        font-family: "Segoe UI";
+        font-size: 13px;
+        font-weight: root.selected ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component FlatButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> compact: false;
+    height: compact ? 28px : 36px;
+    background: primary ? #b68e48 : #2b2f34;
+    border-width: 1px;
+    border-color: primary ? #c7a35f : #41464d;
+    border-radius: 3px;
+    Text {
+        text: root.label;
+        color: root.primary ? #17191c : #d7dade;
+        font-family: "Segoe UI";
+        font-size: root.compact ? 11px : 13px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component SelectBox inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    in property <bool> small: false;
+    height: small ? 28px : 34px;
+    background: #202327;
+    border-width: 1px;
+    border-color: #3b4047;
+    border-radius: 2px;
+    Text {
+        x: 10px;
+        width: parent.width - 28px;
+        text: root.value;
+        color: #d4d7da;
+        font-family: "Segoe UI";
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Text {
+        x: parent.width - 22px;
+        width: 14px;
+        text: "⌄";
+        color: #858b92;
+        font-size: 14px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component SectionCaption inherits Text {
+    in property <string> label;
+    text: label;
+    color: #aeb3b9;
+    font-family: "Segoe UI";
+    font-size: 11px;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
+component CheckLine inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked: false;
+    height: 24px;
+    background: transparent;
+    Rectangle {
+        x: 1px;
+        y: 4px;
+        width: 14px;
+        height: 14px;
+        border-radius: 2px;
+        border-width: 1px;
+        border-color: root.checked ? #b89452 : #60666e;
+        background: root.checked ? #b89452 : #24282d;
+        Text {
+            text: root.checked ? "✓" : "";
+            color: #1a1c1f;
+            font-size: 11px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    Text {
+        x: 24px;
+        width: parent.width - 24px;
+        text: root.label;
+        color: #c5c9cd;
+        font-family: "Segoe UI";
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component SliderLine inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <float> progress: 0.5;
+    height: 47px;
+    background: transparent;
+    Text {
+        x: 0px;
+        y: 0px;
+        text: root.label;
+        color: #c4c8cd;
+        font-family: "Segoe UI";
+        font-size: 12px;
+    }
+    Text {
+        x: parent.width - 52px;
+        y: 0px;
+        width: 52px;
+        text: root.value;
+        color: #e1e3e5;
+        font-family: "Segoe UI";
+        font-size: 12px;
+        horizontal-alignment: right;
+    }
+    Rectangle {
+        x: 0px;
+        y: 27px;
+        width: parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: #41464d;
+    }
+    Rectangle {
+        x: 0px;
+        y: 27px;
+        width: parent.width * root.progress;
+        height: 4px;
+        border-radius: 2px;
+        background: #b89452;
+    }
+    Rectangle {
+        x: parent.width * root.progress - 6px;
+        y: 22px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: #d4d7da;
+        border-width: 2px;
+        border-color: #a98543;
+    }
+}
+
+component PreviewCard inherits Rectangle {
+    in property <string> kind;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> detail;
+    width: 196px;
+    height: 156px;
+    background: #25292e;
+    border-width: 1px;
+    border-color: #42474e;
+    border-radius: 3px;
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 112px;
+        background: #1a1d21;
+    }
+    Text {
+        x: 10px;
+        y: 8px;
+        text: root.kind;
+        color: #777f88;
+        font-family: "Segoe UI";
+        font-size: 10px;
+        font-weight: 700;
+    }
+    Text {
+        x: 0px;
+        y: 36px;
+        width: parent.width;
+        height: 38px;
+        text: root.kind == "CAR" ? "◢  ◈  ◣" : "╱  ╲  ╱";
+        color: #454c54;
+        font-size: 28px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 0px;
+        y: 86px;
+        width: parent.width;
+        height: 26px;
+        background: #111417;
+        opacity: 0.88;
+        Text {
+            x: 9px;
+            width: parent.width - 18px;
+            text: root.title;
+            color: #f0f1f2;
+            font-family: "Segoe UI";
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    Text {
+        x: 9px;
+        y: 118px;
+        width: parent.width - 18px;
+        text: root.subtitle;
+        color: #d1d4d8;
+        font-family: "Segoe UI";
+        font-size: 11px;
+        overflow: elide;
+    }
+    Text {
+        x: 9px;
+        y: 136px;
+        width: parent.width - 18px;
+        text: root.detail;
+        color: #858c94;
+        font-family: "Segoe UI";
+        font-size: 10px;
+        overflow: elide;
+    }
+}
+
+component Panel inherits Rectangle {
+    in property <string> title;
+    background: #22262a;
+    border-width: 1px;
+    border-color: #343a41;
+    border-radius: 3px;
+    Text {
+        x: 12px;
+        y: 9px;
+        text: root.title;
+        color: #aeb4bb;
+        font-family: "Segoe UI";
+        font-size: 11px;
+        font-weight: 700;
+    }
+    Rectangle {
+        x: 12px;
+        y: 31px;
+        width: parent.width - 24px;
+        height: 1px;
+        background: #363c43;
+    }
+}
+
+export component QuickDriveTest inherits Window {
+    title: "GC Launcher — Slint Quick Drive test";
+    width: 1600px;
+    height: 739px;
+    min-width: 1280px;
+    min-height: 620px;
+    background: #191c20;
+
+    // Main navigation shell
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 50px;
+        background: #202428;
+        border-width: 0px;
+        Rectangle {
+            x: 0px;
+            y: parent.height - 1px;
+            width: parent.width;
+            height: 1px;
+            background: #3a4047;
+        }
+        Text {
+            x: 20px;
+            width: 175px;
+            text: "GC LAUNCHER";
+            color: #e5e7e9;
+            font-family: "Segoe UI";
+            font-size: 15px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        NavButton { x: 206px; y: 1px; width: 100px; label: "DRIVE"; selected: true; }
+        NavButton { x: 306px; y: 1px; width: 112px; label: "CONTENT"; }
+        NavButton { x: 418px; y: 1px; width: 112px; label: "SETTINGS"; }
+        NavButton { x: 530px; y: 1px; width: 96px; label: "ABOUT"; }
+        Text {
+            x: parent.width - 170px;
+            width: 148px;
+            text: "SLINT UI TEST  ·  0.1";
+            color: #777f88;
+            font-family: "Segoe UI";
+            font-size: 10px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    // Page heading and secondary navigation
+    Rectangle {
+        x: 0px;
+        y: 50px;
+        width: parent.width;
+        height: 44px;
+        background: #1c2024;
+        Text {
+            x: 24px;
+            y: 0px;
+            width: 220px;
+            height: parent.height;
+            text: "DRIVE  /  QUICK DRIVE";
+            color: #d8dbde;
+            font-family: "Segoe UI";
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            x: 245px;
+            y: 9px;
+            width: 1px;
+            height: 26px;
+            background: #3b4148;
+        }
+        Text {
+            x: 265px;
+            y: 0px;
+            width: 180px;
+            height: parent.height;
+            text: "QUICK DRIVE";
+            color: #c5a15e;
+            font-family: "Segoe UI";
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            x: parent.width - 330px;
+            y: 0px;
+            width: 305px;
+            height: parent.height;
+            text: "VISUAL PROTOTYPE  •  TARGET 1600 × 739";
+            color: #6f7780;
+            font-family: "Segoe UI";
+            font-size: 10px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+
+    // Upper selection and environment row
+    Rectangle {
+        x: 20px;
+        y: 105px;
+        width: parent.width - 40px;
+        height: 174px;
+        background: transparent;
+
+        PreviewCard {
+            x: 0px;
+            y: 0px;
+            kind: "CAR";
+            title: "BMW M4 GT3";
+            subtitle: "2022  ·  GT3";
+            detail: "Skin: Default";
+        }
+        PreviewCard {
+            x: 210px;
+            y: 0px;
+            kind: "TRACK";
+            title: "Nürburgring";
+            subtitle: "Nordschleife";
+            detail: "Layout: Tourist";
+        }
+
+        Rectangle {
+            x: 420px;
+            y: 0px;
+            width: 1px;
+            height: 156px;
+            background: #363c43;
+        }
+
+        Panel {
+            x: 438px;
+            y: 0px;
+            width: 205px;
+            height: 156px;
+            title: "TIME";
+            SliderLine { x: 12px; y: 42px; width: parent.width - 24px; label: "Time of day"; value: "14:30"; progress: 0.61; }
+            CheckLine { x: 12px; y: 91px; width: parent.width - 24px; label: "Random time"; checked: false; }
+            CheckLine { x: 12px; y: 116px; width: parent.width - 24px; label: "Real conditions"; checked: false; }
+        }
+        Panel {
+            x: 655px;
+            y: 0px;
+            width: 222px;
+            height: 156px;
+            title: "WEATHER";
+            SelectBox { x: 12px; y: 42px; width: parent.width - 24px; value: "Clear"; }
+            SliderLine { x: 12px; y: 83px; width: parent.width - 24px; label: "Temperature"; value: "22 °C"; progress: 0.56; }
+            CheckLine { x: 12px; y: 128px; width: parent.width - 24px; label: "Ideal conditions"; checked: false; }
+        }
+        Panel {
+            x: 889px;
+            y: 0px;
+            width: 222px;
+            height: 156px;
+            title: "TRACK CONDITIONS";
+            SelectBox { x: 12px; y: 42px; width: parent.width - 24px; value: "Optimum"; }
+            SliderLine { x: 12px; y: 83px; width: parent.width - 24px; label: "Grip"; value: "100 %"; progress: 0.88; }
+            CheckLine { x: 12px; y: 128px; width: parent.width - 24px; label: "Random grip"; checked: false; }
+        }
+        Panel {
+            x: 1123px;
+            y: 0px;
+            width: 230px;
+            height: 156px;
+            title: "WIND";
+            SliderLine { x: 12px; y: 42px; width: parent.width - 24px; label: "Speed"; value: "3 km/h"; progress: 0.22; }
+            SliderLine { x: 12px; y: 91px; width: parent.width - 24px; label: "Direction"; value: "NW  ·  315°"; progress: 0.88; }
+        }
+        Panel {
+            x: 1365px;
+            y: 0px;
+            width: 195px;
+            height: 156px;
+            title: "CONDITIONS";
+            CheckLine { x: 12px; y: 48px; width: parent.width - 24px; label: "Real weather"; checked: false; }
+            CheckLine { x: 12px; y: 75px; width: parent.width - 24px; label: "Random wind"; checked: true; }
+            CheckLine { x: 12px; y: 102px; width: parent.width - 24px; label: "Random temp."; checked: false; }
+        }
+    }
+
+    Rectangle {
+        x: 20px;
+        y: 286px;
+        width: parent.width - 40px;
+        height: 1px;
+        background: #3a4047;
+    }
+
+    // Lower information column
+    Panel {
+        x: 20px;
+        y: 302px;
+        width: 220px;
+        height: 362px;
+        title: "SESSION INFORMATION";
+        SectionCaption { x: 12px; y: 48px; text: "BEST LAP"; }
+        Text { x: 12px; y: 72px; text: "—  :  —  .  —"; color: #e1e3e5; font-family: "Segoe UI"; font-size: 19px; }
+        Text { x: 12px; y: 99px; text: "No personal lap recorded"; color: #858c94; font-family: "Segoe UI"; font-size: 10px; }
+        Rectangle { x: 12px; y: 126px; width: parent.width - 24px; height: 1px; background: #363c43; }
+        SectionCaption { x: 12px; y: 140px; text: "ASSISTS PRESET"; }
+        SelectBox { x: 12px; y: 164px; width: parent.width - 24px; value: "Factory"; small: true; }
+        CheckLine { x: 12px; y: 204px; width: parent.width - 24px; label: "Tyre blankets"; checked: true; }
+        CheckLine { x: 12px; y: 230px; width: parent.width - 24px; label: "Auto clutch"; checked: false; }
+        CheckLine { x: 12px; y: 256px; width: parent.width - 24px; label: "Stability control"; checked: false; }
+        CheckLine { x: 12px; y: 282px; width: parent.width - 24px; label: "Ideal line"; checked: false; }
+        Text { x: 12px; y: 328px; text: "VISUAL MOCKUP · NO GAME SETTINGS"; color: #707780; font-family: "Segoe UI"; font-size: 9px; }
+    }
+
+    // Mode panel and options
+    Panel {
+        x: 256px;
+        y: 302px;
+        width: parent.width - 276px;
+        height: 362px;
+        title: "SESSION";
+        Rectangle {
+            x: 12px;
+            y: 38px;
+            width: parent.width - 24px;
+            height: 36px;
+            background: #1b1f23;
+            border-width: 1px;
+            border-color: #353b42;
+            border-radius: 2px;
+            NavButton { x: 0px; y: 0px; width: 108px; label: "PRACTICE"; selected: false; }
+            NavButton { x: 108px; y: 0px; width: 108px; label: "HOTLAP"; selected: true; }
+            NavButton { x: 216px; y: 0px; width: 108px; label: "RACE"; selected: false; }
+            NavButton { x: 324px; y: 0px; width: 118px; label: "TRACK DAY"; selected: false; }
+            NavButton { x: 442px; y: 0px; width: 118px; label: "TIME ATTACK"; selected: false; }
+            Text { x: parent.width - 70px; y: 0px; width: 58px; height: parent.height; text: "MORE  ⌄"; color: #aab0b7; font-family: "Segoe UI"; font-size: 10px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+
+        SectionCaption { x: 16px; y: 93px; text: "HOTLAP OPTIONS"; }
+        Rectangle { x: 16px; y: 116px; width: parent.width - 32px; height: 1px; background: #363c43; }
+
+        CheckLine { x: 16px; y: 132px; width: 300px; label: "Penalties"; checked: true; }
+        CheckLine { x: 16px; y: 161px; width: 300px; label: "Ghost car"; checked: false; }
+        CheckLine { x: 16px; y: 190px; width: 300px; label: "Do not record ghost car"; checked: false; }
+
+        SliderLine { x: 360px; y: 133px; width: 320px; label: "Ballast"; value: "0 kg"; progress: 0.0; }
+        SliderLine { x: 360px; y: 190px; width: 320px; label: "Restrictor"; value: "0 %"; progress: 0.0; }
+
+        Rectangle { x: 710px; y: 128px; width: 1px; height: 180px; background: #363c43; }
+        SectionCaption { x: 736px; y: 132px; text: "SESSION SUMMARY"; }
+        Text { x: 736px; y: 162px; text: "Hotlap  ·  1 player"; color: #d6d9dc; font-family: "Segoe UI"; font-size: 13px; }
+        Text { x: 736px; y: 190px; text: "Track: Nürburgring Nordschleife"; color: #9299a1; font-family: "Segoe UI"; font-size: 11px; }
+        Text { x: 736px; y: 213px; text: "Car: BMW M4 GT3"; color: #9299a1; font-family: "Segoe UI"; font-size: 11px; }
+        Text { x: 736px; y: 236px; text: "Weather: Clear  ·  22 °C"; color: #9299a1; font-family: "Segoe UI"; font-size: 11px; }
+        Text { x: 736px; y: 283px; text: "Controls are visual placeholders in this build."; color: #727a83; font-family: "Segoe UI"; font-size: 10px; }
+    }
+
+    // Footer actions
+    Rectangle {
+        x: 0px;
+        y: parent.height - 58px;
+        width: parent.width;
+        height: 58px;
+        background: #202428;
+        border-width: 0px;
+        Rectangle { x: 0px; y: 0px; width: parent.width; height: 1px; background: #3a4047; }
+        SelectBox { x: 22px; y: 14px; width: 260px; value: "Quick Drive preset"; small: true; }
+        FlatButton { x: 292px; y: 14px; width: 76px; label: "SAVE"; compact: true; }
+        FlatButton { x: 376px; y: 14px; width: 86px; label: "SHARE"; compact: true; }
+        Text { x: parent.width - 322px; y: 0px; width: 178px; height: parent.height; text: "READY TO DRIVE"; color: #858c94; font-family: "Segoe UI"; font-size: 10px; horizontal-alignment: right; vertical-alignment: center; }
+        FlatButton { x: parent.width - 126px; y: 10px; width: 104px; height: 38px; label: "GO"; primary: true; }
+    }
+}
