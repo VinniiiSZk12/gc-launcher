@@ -544,7 +544,7 @@ UISOUNDS=0.6
         let config = cfg_directory(&profile).join("extension");
         fs::create_dir_all(&config).unwrap();
         let target = config.join("weather_fx.ini");
-        fs::write(&target, "[BASIC]\\nENABLED=1\\nCONTROLLER=sol\\n").unwrap();
+        fs::write(&target, "[BASIC]\nENABLED=1\nCONTROLLER=sol\n").unwrap();
 
         assert_eq!(read_csp_enabled(&root, &profile, "weather_fx.ini").unwrap(), Some(true));
         write_csp_enabled(&root, &profile, "weather_fx.ini", false).unwrap();
@@ -554,7 +554,7 @@ UISOUNDS=0.6
         assert!(has_csp_backup(&root, &profile, "weather_fx.ini"));
 
         restore_csp_backup(&root, &profile, "weather_fx.ini").unwrap();
-        assert_eq!(fs::read_to_string(target).unwrap(), "[BASIC]\\nENABLED=1\\nCONTROLLER=sol\\n");
+        assert_eq!(fs::read_to_string(target).unwrap(), "[BASIC]\nENABLED=1\nCONTROLLER=sol\n");
     }
 
     #[test]
