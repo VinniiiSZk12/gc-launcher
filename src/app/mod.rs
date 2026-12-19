@@ -2145,70 +2145,75 @@ impl GcLauncherApp {
                 ui.add_space(12.0);
                 ui.separator();
                 ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new("ASSISTS").size(9.0).strong().color(MUTED));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                egui::CollapsingHeader::new(
+                    RichText::new("ASSISTS & REALISM").size(9.0).strong().color(MUTED),
+                )
+                .id_source("qd_assists_and_realism")
+                .default_open(false)
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.menu_button("⋯", |ui| {
+                                if ui.button("Restore default assists").clicked() {
+                                    self.drive_abs_mode = 0;
+                                    self.drive_tc_mode = 0;
+                                    self.auto_clutch = false;
+                                    self.drive_ideal_line = false;
+                                    self.drive_auto_blip = false;
+                                    self.drive_stability_control = 0.0;
+                                    self.drive_auto_brake = false;
+                                    self.drive_auto_shifter = false;
+                                    self.drive_slipstream = true;
+                                    self.fuel = true;
+                                    self.tyre_wear = true;
+                                    self.damage = true;
+                                    self.drive_damage_multiplier = 100.0;
+                                    self.drive_tyre_blankets = false;
+                                    ui.close_menu();
+                                }
+                            });
+                        });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("ABS");
+                        egui::ComboBox::from_id_source("qd_abs_mode")
+                            .selected_text(match self.drive_abs_mode { 0 => "Off", 1 => "Factory", _ => "On" })
+                            .width(92.0)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.drive_abs_mode, 0, "Off");
+                                ui.selectable_value(&mut self.drive_abs_mode, 1, "Factory");
+                                ui.selectable_value(&mut self.drive_abs_mode, 2, "On");
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("TC");
+                        egui::ComboBox::from_id_source("qd_tc_mode")
+                            .selected_text(match self.drive_tc_mode { 0 => "Off", 1 => "Factory", _ => "On" })
+                            .width(92.0)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.drive_tc_mode, 0, "Off");
+                                ui.selectable_value(&mut self.drive_tc_mode, 1, "Factory");
+                                ui.selectable_value(&mut self.drive_tc_mode, 2, "On");
+                            });
+                    });
+                    ui.checkbox(&mut self.auto_clutch, "Automatic clutch");
+                    ui.checkbox(&mut self.drive_ideal_line, "Ideal line");
+                    ui.checkbox(&mut self.drive_auto_blip, "Auto blip");
+                    ui.checkbox(&mut self.drive_auto_brake, "Auto brake");
+                    ui.checkbox(&mut self.drive_auto_shifter, "Auto shifter");
+                    ui.checkbox(&mut self.drive_slipstream, "Slipstream");
+                    ui.label(RichText::new("STABILITY CONTROL").size(8.0).color(MUTED));
+                    ui.add(egui::Slider::new(&mut self.drive_stability_control, 0.0..=100.0).step_by(1.0).show_value(true).suffix("%"));
+                    ui.checkbox(&mut self.tyre_wear, "Tyre wear");
+                    ui.checkbox(&mut self.fuel, "Fuel consumption");
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut self.damage, "Mechanical damage");
                         ui.menu_button("⋯", |ui| {
-                            if ui.button("Restore default assists").clicked() {
-                                self.drive_abs_mode = 0;
-                                self.drive_tc_mode = 0;
-                                self.auto_clutch = false;
-                                self.drive_ideal_line = false;
-                                self.drive_auto_blip = false;
-                                self.drive_stability_control = 0.0;
-                                self.drive_auto_brake = false;
-                                self.drive_auto_shifter = false;
-                                self.drive_slipstream = true;
-                                self.fuel = true;
-                                self.tyre_wear = true;
-                                self.damage = true;
-                                self.drive_damage_multiplier = 100.0;
-                                self.drive_tyre_blankets = false;
-                                ui.close_menu();
-                            }
+                            ui.label("DAMAGE MULTIPLIER");
+                            ui.add(egui::Slider::new(&mut self.drive_damage_multiplier, 0.0..=1000.0).show_value(true).suffix("%"));
                         });
                     });
-                });
-                ui.horizontal(|ui| {
-                    ui.label("ABS");
-                    egui::ComboBox::from_id_source("qd_abs_mode")
-                        .selected_text(match self.drive_abs_mode { 0 => "Off", 1 => "Factory", _ => "On" })
-                        .width(92.0)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.drive_abs_mode, 0, "Off");
-                            ui.selectable_value(&mut self.drive_abs_mode, 1, "Factory");
-                            ui.selectable_value(&mut self.drive_abs_mode, 2, "On");
-                        });
-                });
-                ui.horizontal(|ui| {
-                    ui.label("TC");
-                    egui::ComboBox::from_id_source("qd_tc_mode")
-                        .selected_text(match self.drive_tc_mode { 0 => "Off", 1 => "Factory", _ => "On" })
-                        .width(92.0)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.drive_tc_mode, 0, "Off");
-                            ui.selectable_value(&mut self.drive_tc_mode, 1, "Factory");
-                            ui.selectable_value(&mut self.drive_tc_mode, 2, "On");
-                        });
-                });
-                ui.checkbox(&mut self.auto_clutch, "Automatic clutch");
-                ui.checkbox(&mut self.drive_ideal_line, "Ideal line");
-                ui.checkbox(&mut self.drive_auto_blip, "Auto blip");
-                ui.checkbox(&mut self.drive_auto_brake, "Auto brake");
-                ui.checkbox(&mut self.drive_auto_shifter, "Auto shifter");
-                ui.checkbox(&mut self.drive_slipstream, "Slipstream");
-                ui.label(RichText::new("STABILITY CONTROL").size(8.0).color(MUTED));
-                ui.add(egui::Slider::new(&mut self.drive_stability_control, 0.0..=100.0).step_by(1.0).show_value(true).suffix("%"));
-                ui.checkbox(&mut self.tyre_wear, "Tyre wear");
-                ui.checkbox(&mut self.fuel, "Fuel consumption");
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut self.damage, "Mechanical damage");
-                    ui.menu_button("⋯", |ui| {
-                        ui.label("DAMAGE MULTIPLIER");
-                        ui.add(egui::Slider::new(&mut self.drive_damage_multiplier, 0.0..=1000.0).show_value(true).suffix("%"));
-                    });
-                });
-                ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
+                    ui.checkbox(&mut self.drive_tyre_blankets, "Tyre blankets");
                 });
             });
             ui.add_space(18.0);
