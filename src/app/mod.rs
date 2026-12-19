@@ -968,6 +968,7 @@ impl GcLauncherApp {
     fn library_page(&mut self, ui: &mut egui::Ui, cars: bool) {
         self.header(ui, if cars { "Carros" } else { "Pistas" }, if cars { "Biblioteca de carros instalados" } else { "Biblioteca de pistas e layouts instalados" });
         let mut request_refresh = false;
+        let mut requested_content_toggle: Option<(String, bool)> = None;
         egui::Frame::none().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).rounding(7.0).inner_margin(egui::Margin::symmetric(11.0, 9.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 if cars {
@@ -1170,7 +1171,8 @@ impl GcLauncherApp {
 
                         ui.add_space(7.0);
                         ui.horizontal(|ui| {
-                            if ui.add_sized([ui.available_width() * 0.46, 27.0], egui::Button::new("Selecionar"))
+                            let button_width = ((ui.available_width() - 12.0) / 3.0).max(48.0);
+                            if ui.add_sized([button_width, 27.0], egui::Button::new("Selecionar"))
                                 .clicked()
                             {
                                 if cars {
@@ -1180,7 +1182,7 @@ impl GcLauncherApp {
                                 }
                                 self.status_message = format!("Selecionado: {}", entry.id);
                             }
-                            if ui.add_sized([ui.available_width(), 27.0], egui::Button::new("Quick Drive"))
+                            if ui.add_sized([button_width, 27.0], egui::Button::new("Quick Drive"))
                                 .clicked()
                             {
                                 if cars {
@@ -1192,11 +1194,38 @@ impl GcLauncherApp {
                                 }
                                 self.page = Page::Drive;
                             }
+                            if ui.add_sized(
+                                [ui.available_width(), 27.0],
+                                egui::Button::new(if entry.enabled { "Desativar" } else { "Ativar" }),
+                            ).clicked() {
+                                requested_content_toggle = Some((entry.id.clone(), !entry.enabled));
+                            }
                         });
                     });
                 columns[column_index].add_space(10.0);
             }
         });
+        if let Some((id, enabled)) = requested_content_toggle {
+            if let Some(installation) = self.installation.as_ref() {
+                let directory = installation.root.join("content").join(if cars { "cars" } else { "tracks" });
+                match crate::core::content::set_enabled(&directory, &id, enabled) {
+                    Ok(()) => {
+                        self.status_message = format!(
+                            "{} {} com sucesso. Atualizando biblioteca…",
+                            if enabled { "Ativado" } else { "Desativado" },
+                            id
+                        );
+                        self.refresh_detection();
+                    }
+                    Err(error) => {
+                        self.status_message = format!("Não foi possível alterar {id}: {error}");
+                    }
+                }
+            } else {
+                self.status_message = "Conecte uma instalação do Assetto Corsa antes de alterar conteúdo.".into();
+            }
+        }
+
         ui.add_space(4.0);
         if visible.is_empty() {
             let missing_installation = self.installation.is_none();
