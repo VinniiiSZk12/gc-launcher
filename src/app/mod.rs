@@ -563,6 +563,16 @@ impl GcLauncherApp {
             .map(|entry| entry.name.clone())
             .unwrap_or_else(|| "Nenhuma pista selecionada".into());
         let csp = self.installation.as_ref().is_some_and(|installation| installation.has_csp);
+        let favorites = self.cars_cache.iter()
+            .filter(|entry| self.favorite_items.contains(&entry.id))
+            .map(|entry| (true, entry.id.clone(), entry.name.clone(), entry.preview_path.clone()))
+            .chain(
+                self.tracks_cache.iter()
+                    .filter(|entry| self.favorite_items.contains(&entry.id))
+                    .map(|entry| (false, entry.id.clone(), entry.name.clone(), entry.preview_path.clone()))
+            )
+            .take(8)
+            .collect::<Vec<_>>();
 
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -633,6 +643,55 @@ impl GcLauncherApp {
                 Self::stat_card(ui, "INSTALAÇÃO", if detected { "Conectada" } else { "Pendente" }, "Estado local");
                 ui.end_row();
             });
+        ui.add_space(13.0);
+
+        Self::card(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading(RichText::new("Favoritos").size(15.0).strong());
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(RichText::new(format!("{} SALVOS", favorites.len())).size(9.0).strong().color(ACCENT));
+                });
+            });
+            ui.separator();
+            if favorites.is_empty() {
+                ui.vertical_centered(|ui| {
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("☆").size(26.0).color(MUTED));
+                    ui.label(RichText::new("Seus carros e pistas favoritos aparecerão aqui.").size(10.0).color(MUTED));
+                    ui.add_space(8.0);
+                });
+            } else {
+                let column_count = favorites.len().min(4);
+                ui.columns(column_count, |columns| {
+                    for (index, (is_car, id, name, preview)) in favorites.iter().enumerate() {
+                        Self::card(&mut columns[index % column_count], |ui| {
+                            let preview_size = Vec2::new(ui.available_width(), 82.0);
+                            self.draw_content_preview(
+                                ui,
+                                preview.as_ref(),
+                                if *is_car { "CAR PREVIEW" } else { "TRACK PREVIEW" },
+                                preview_size,
+                                if *is_car { Page::Cars } else { Page::Tracks },
+                            );
+                            ui.add_space(5.0);
+                            ui.label(RichText::new(name).strong().size(10.5).color(TEXT));
+                            ui.label(RichText::new(if *is_car { "CARRO" } else { "PISTA" }).size(8.0).strong().color(MUTED));
+                            ui.add_space(4.0);
+                            if ui.add_sized([ui.available_width(), 25.0], egui::Button::new("Usar no Quick Drive")).clicked() {
+                                if *is_car {
+                                    self.selected_car = id.clone();
+                                    self.drive_tab = DriveTab::Car;
+                                } else {
+                                    self.selected_track = id.clone();
+                                    self.drive_tab = DriveTab::Track;
+                                }
+                                self.page = Page::Drive;
+                            }
+                        });
+                    }
+                });
+            }
+        });
         ui.add_space(13.0);
 
         ui.columns(2, |columns| {
