@@ -1020,8 +1020,8 @@ impl GcLauncherApp {
             });
         }
         ui.add_space(12.0);
-        let selected_id = if cars { &self.selected_car } else { &self.selected_track };
-        let selected_entry = examples.iter().find(|entry| &entry.id == selected_id);
+        let selected_id = if cars { self.selected_car.clone() } else { self.selected_track.clone() };
+        let selected_entry = examples.iter().find(|entry| entry.id == selected_id);
         let mut selected_detail_tab = if cars { self.car_detail_tab } else { self.track_detail_tab };
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
@@ -1043,7 +1043,7 @@ impl GcLauncherApp {
                 ui.add_space(8.0);
                 match selected_detail_tab {
                     0 => {
-                        info_row(ui, "Identificador", selected_id);
+                        info_row(ui, "Identificador", &selected_id);
                         if let Some(entry) = selected_entry {
                             info_row(ui, "Estado", if entry.enabled { "Ativado" } else { "Desativado" });
                             if cars {
