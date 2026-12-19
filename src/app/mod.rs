@@ -2745,123 +2745,206 @@ impl GcLauncherApp {
                 });
             }
             "Clima" => {
-                let weather_items = self.weather_options.clone();
-                let weather_count = weather_items.len().to_string();
-                ui.columns(3, |cols| {
-                    Self::stat_card(&mut cols[0], "WEATHERFX", if self.weather_fx { "Ativo" } else { "Inativo" }, "Estado no launcher");
-                    Self::stat_card(&mut cols[1], "RAINFX", if self.rain_fx { "Ativo" } else { "Inativo" }, "Estado no launcher");
-                    Self::stat_card(&mut cols[2], "PRESETS", &weather_count, "Presets encontrados");
-                });
-                ui.add_space(12.0);
-                ui.columns(2, |cols| {
-                    Self::card(&mut cols[0], |ui| {
-                        ui.horizontal(|ui| {
-                            ui.heading(RichText::new("Biblioteca de clima").size(15.0));
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                ui.label(RichText::new("INSTALADOS").size(9.0).strong().color(ACCENT));
-                            });
+                let query = self.section_search.trim().to_ascii_lowercase();
+                let weather_items = self.weather_options.iter()
+                    .filter(|value| query.is_empty()
+                        || value.to_ascii_lowercase().contains(&query)
+                        || weather_label(value).to_ascii_lowercase().contains(&query))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                let total_presets = self.weather_options.len();
+                let csp_detected = self.installation.as_ref().is_some_and(|installation| installation.has_csp);
+                let csp_version = self.installation.as_ref()
+                    .and_then(|installation| installation.csp_version.clone())
+                    .unwrap_or_else(|| "Não identificada".into());
+                let installation_root = self.installation.as_ref().map(|installation| installation.root.clone());
+                let manifest_path = installation_root.as_ref()
+                    .map(|root| root.join("extension").join("config").join("data_manifest.ini"));
+                let manifest_exists = manifest_path.as_ref().is_some_and(|path| path.is_file());
+
+                match self.weather_tab {
+                    0 => {
+                        ui.columns(3, |cols| {
+                            Self::stat_card(&mut cols[0], "WEATHERFX", if self.weather_fx { "Ativo" } else { "Inativo" }, "Estado no launcher");
+                            Self::stat_card(&mut cols[1], "RAINFX", if self.rain_fx { "Ativo" } else { "Inativo" }, "Estado no launcher");
+                            Self::stat_card(&mut cols[2], "PRESETS", &total_presets.to_string(), "Presets encontrados");
                         });
-                        ui.separator();
-                        ui.label(RichText::new("Selecione um preset para a próxima sessão do Quick Drive.").size(10.0).color(MUTED));
-                        ui.add_space(7.0);
-                        if weather_items.is_empty() {
-                            ui.vertical_centered(|ui| {
-                                ui.add_space(14.0);
-                                ui.label(RichText::new("Nenhum preset encontrado").strong());
-                                ui.label(RichText::new("Verifique content/weather e extension/weather.").size(10.0).color(MUTED));
-                                ui.add_space(14.0);
-                            });
-                        } else {
-                            for value in &weather_items {
-                                let selected = self.drive_weather.eq_ignore_ascii_case(value);
-                                let fill = if selected { Color32::from_rgb(38, 58, 75) } else { Color32::TRANSPARENT };
-                                egui::Frame::none()
-                                    .fill(fill)
-                                    .rounding(5.0)
-                                    .inner_margin(egui::Margin::symmetric(8.0, 6.0))
-                                    .show(ui, |ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.vertical(|ui| {
-                                                ui.label(RichText::new(weather_label(value)).strong().size(11.0).color(TEXT));
-                                                ui.label(RichText::new(value).size(8.5).monospace().color(MUTED));
-                                            });
-                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                                if ui.button(if selected { "✓ Selecionado" } else { "Usar preset" }).clicked() {
-                                                    self.drive_weather = value.clone();
-                                                    self.drive_random_weather = false;
-                                                    self.status_message = format!("Preset de clima selecionado: {}", weather_label(value));
-                                                }
-                                            });
-                                        });
+                        ui.add_space(12.0);
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.heading(RichText::new("Biblioteca de clima").size(15.0));
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        ui.label(RichText::new(format!("{} / {} PRESETS", weather_items.len(), total_presets)).size(9.0).strong().color(ACCENT));
                                     });
-                                ui.add_space(3.0);
-                            }
-                        }
-                        ui.add_space(6.0);
-                        if ui.add_sized([ui.available_width(), 29.0], egui::Button::new("Abrir Quick Drive")).clicked() {
-                            self.page = Page::Drive;
-                        }
-                    });
-                    Self::card(&mut cols[1], |ui| {
-                        ui.heading(RichText::new("Condições da sessão").size(15.0));
-                        ui.separator();
-                        let time_label = if self.drive_random_time {
-                            "Aleatório".to_owned()
-                        } else {
-                            format!("{:02.0}:00", self.drive_time.floor())
-                        };
-                        let ambient_temperature_label = if self.drive_random_temperature {
-                            "Aleatória".to_owned()
-                        } else {
-                            format!("{:.0} °C", self.drive_temperature)
-                        };
-                        let road_temperature_label = if self.drive_custom_road_temperature {
-                            format!("{:.0} °C", self.drive_road_temperature)
-                        } else {
-                            "Automática".to_owned()
-                        };
-                        let wind_label = if self.drive_random_wind_speed {
-                            "Variável".to_owned()
-                        } else {
-                            format!("{:.0} km/h", self.drive_wind_speed)
-                        };
-                        info_row(ui, "Preset", weather_label(&self.drive_weather));
-                        info_row(ui, "Horário", &time_label);
-                        info_row(ui, "Temperatura ambiente", &ambient_temperature_label);
-                        info_row(ui, "Temperatura da pista", &road_temperature_label);
-                        info_row(ui, "Vento", &wind_label);
-                        info_row(ui, "Estado da pista", &self.drive_track_state);
-                        ui.add_space(10.0);
-                        ui.label(RichText::new("As condições exibidas são as atualmente selecionadas para o Quick Drive.").size(9.5).color(MUTED));
-                        ui.add_space(5.0);
-                        if ui.add_sized([ui.available_width(), 29.0], egui::Button::new("Editar condições no Quick Drive")).clicked() {
-                            self.page = Page::Drive;
-                        }
-                    });
-                });
-                ui.add_space(12.0);
-                Self::card(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.heading(RichText::new("WeatherFX e RainFX").size(15.0));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            ui.label(RichText::new("CUSTOM SHADERS PATCH").size(9.0).strong().color(ACCENT));
+                                });
+                                ui.separator();
+                                ui.label(RichText::new("Selecione um preset instalado para a próxima sessão do Quick Drive.").size(10.0).color(MUTED));
+                                ui.add_space(7.0);
+                                if weather_items.is_empty() {
+                                    ui.vertical_centered(|ui| {
+                                        ui.add_space(14.0);
+                                        ui.label(RichText::new("Nenhum preset corresponde à pesquisa").strong());
+                                        ui.label(RichText::new(
+                                            if total_presets == 0 {
+                                                "Nenhum preset foi indexado nesta instalação."
+                                            } else {
+                                                "Limpe ou altere o texto da pesquisa para ver outros presets."
+                                            }
+                                        ).size(10.0).color(MUTED));
+                                        ui.add_space(14.0);
+                                    });
+                                } else {
+                                    for value in &weather_items {
+                                        let selected = self.drive_weather.eq_ignore_ascii_case(value);
+                                        let fill = if selected { Color32::from_rgb(38, 58, 75) } else { Color32::TRANSPARENT };
+                                        egui::Frame::none()
+                                            .fill(fill)
+                                            .rounding(5.0)
+                                            .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+                                            .show(ui, |ui| {
+                                                ui.horizontal(|ui| {
+                                                    ui.vertical(|ui| {
+                                                        ui.label(RichText::new(weather_label(value)).strong().size(11.0).color(TEXT));
+                                                        ui.label(RichText::new(value).size(8.5).monospace().color(MUTED));
+                                                    });
+                                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                        if ui.button(if selected { "✓ Selecionado" } else { "Usar preset" }).clicked() {
+                                                            self.drive_weather = value.clone();
+                                                            self.drive_random_weather = false;
+                                                            self.status_message = format!("Preset de clima selecionado: {}", weather_label(value));
+                                                        }
+                                                    });
+                                                });
+                                            });
+                                        ui.add_space(3.0);
+                                    }
+                                }
+                                ui.add_space(6.0);
+                                if ui.add_sized([ui.available_width(), 29.0], egui::Button::new("Abrir Quick Drive")).clicked() {
+                                    self.page = Page::Drive;
+                                }
+                            });
+                            Self::card(&mut cols[1], |ui| {
+                                ui.heading(RichText::new("Condições da sessão").size(15.0));
+                                ui.separator();
+                                let time_label = if self.drive_random_time {
+                                    "Aleatório".to_owned()
+                                } else {
+                                    format!("{:02.0}:00", self.drive_time.floor())
+                                };
+                                let ambient_temperature_label = if self.drive_random_temperature {
+                                    "Aleatória".to_owned()
+                                } else {
+                                    format!("{:.0} °C", self.drive_temperature)
+                                };
+                                let road_temperature_label = if self.drive_custom_road_temperature {
+                                    format!("{:.0} °C", self.drive_road_temperature)
+                                } else {
+                                    "Automática".to_owned()
+                                };
+                                let wind_label = if self.drive_random_wind_speed {
+                                    "Variável".to_owned()
+                                } else {
+                                    format!("{:.0} km/h", self.drive_wind_speed)
+                                };
+                                info_row(ui, "Preset", weather_label(&self.drive_weather));
+                                info_row(ui, "Horário", &time_label);
+                                info_row(ui, "Temperatura ambiente", &ambient_temperature_label);
+                                info_row(ui, "Temperatura da pista", &road_temperature_label);
+                                info_row(ui, "Vento", &wind_label);
+                                info_row(ui, "Estado da pista", &self.drive_track_state);
+                                ui.add_space(10.0);
+                                ui.label(RichText::new("Valores atualmente selecionados para o Quick Drive.").size(9.5).color(MUTED));
+                                ui.add_space(5.0);
+                                if ui.add_sized([ui.available_width(), 29.0], egui::Button::new("Editar condições no Quick Drive")).clicked() {
+                                    self.page = Page::Drive;
+                                }
+                            });
                         });
-                    });
-                    ui.separator();
-                    ui.columns(3, |cols| {
-                        info_row(&mut cols[0], "CSP", if self.installation.as_ref().is_some_and(|installation| installation.has_csp) { "Detectado" } else { "Não detectado" });
-                        info_row(&mut cols[1], "WeatherFX", if self.weather_fx { "Habilitado no launcher" } else { "Desabilitado no launcher" });
-                        info_row(&mut cols[2], "RainFX", if self.rain_fx { "Habilitado no launcher" } else { "Desabilitado no launcher" });
-                    });
-                    ui.add_space(7.0);
-                    ui.label(RichText::new("O painel mostra o estado local selecionado. A leitura e gravação dos parâmetros reais do CSP ainda não está conectada.").size(10.0).color(MUTED));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.button("Abrir configurações CSP").clicked() {
-                            self.page = Page::Settings;
-                            self.settings_page = SettingsPage::Csp;
-                        }
-                    });
-                });
+                    }
+                    1 => {
+                        Self::card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new("CUSTOM SHADERS PATCH").size(9.0).strong().color(ACCENT));
+                                    ui.heading(RichText::new("WeatherFX").size(20.0));
+                                    ui.label(RichText::new("Sistema de clima dinâmico do CSP").size(10.0).color(MUTED));
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(RichText::new(if csp_detected { "● CSP DETECTADO" } else { "○ CSP NÃO DETECTADO" })
+                                        .size(9.0).strong().color(if csp_detected { GREEN } else { MUTED }));
+                                });
+                            });
+                            ui.separator();
+                            ui.columns(3, |cols| {
+                                info_row(&mut cols[0], "Estado no launcher", if self.weather_fx { "Habilitado" } else { "Desabilitado" });
+                                info_row(&mut cols[1], "Versão CSP", &csp_version);
+                                info_row(&mut cols[2], "Manifesto", if manifest_exists { "Encontrado" } else { "Não encontrado" });
+                            });
+                            ui.add_space(10.0);
+                            ui.label(RichText::new("A leitura e gravação das opções reais do WeatherFX ainda não está conectada. O estado acima representa apenas a preferência mantida pela interface.").size(10.0).color(MUTED));
+                            ui.add_space(8.0);
+                            if ui.button("Abrir configurações do CSP").clicked() {
+                                self.page = Page::Settings;
+                                self.settings_page = SettingsPage::Csp;
+                            }
+                        });
+                    }
+                    2 => {
+                        Self::card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new("CUSTOM SHADERS PATCH").size(9.0).strong().color(ACCENT));
+                                    ui.heading(RichText::new("RainFX").size(20.0));
+                                    ui.label(RichText::new("Chuva, spray e superfície molhada").size(10.0).color(MUTED));
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(RichText::new(if csp_detected { "● CSP DETECTADO" } else { "○ CSP NÃO DETECTADO" })
+                                        .size(9.0).strong().color(if csp_detected { GREEN } else { MUTED }));
+                                });
+                            });
+                            ui.separator();
+                            ui.columns(3, |cols| {
+                                info_row(&mut cols[0], "Estado no launcher", if self.rain_fx { "Habilitado" } else { "Desabilitado" });
+                                info_row(&mut cols[1], "Versão CSP", &csp_version);
+                                info_row(&mut cols[2], "Manifesto", if manifest_exists { "Encontrado" } else { "Não encontrado" });
+                            });
+                            ui.add_space(10.0);
+                            ui.label(RichText::new("O controle real de RainFX precisa ser ligado aos arquivos de configuração da versão instalada do CSP. Nenhum arquivo do jogo foi alterado por esta tela.").size(10.0).color(MUTED));
+                            ui.add_space(8.0);
+                            if ui.button("Abrir configurações do CSP").clicked() {
+                                self.page = Page::Settings;
+                                self.settings_page = SettingsPage::Csp;
+                            }
+                        });
+                    }
+                    _ => {
+                        Self::card(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.vertical(|ui| {
+                                    ui.label(RichText::new("INTEGRAÇÕES DE CLIMA").size(9.0).strong().color(ACCENT));
+                                    ui.heading(RichText::new("Pure / Sol").size(20.0));
+                                    ui.label(RichText::new("Pacotes de clima e iluminação").size(10.0).color(MUTED));
+                                });
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(RichText::new("DETECÇÃO PENDENTE").size(9.0).strong().color(MUTED));
+                                });
+                            });
+                            ui.separator();
+                            info_row(ui, "CSP", if csp_detected { "Detectado" } else { "Não detectado" });
+                            info_row(ui, "Versão CSP", &csp_version);
+                            info_row(ui, "Weather presets", &total_presets.to_string());
+                            if let Some(root) = &installation_root {
+                                ui.add_space(7.0);
+                                info_row(ui, "Pasta de presets", &root.join("content").join("weather").display().to_string());
+                                info_row(ui, "Configuração CSP", &root.join("extension").join("config").display().to_string());
+                            }
+                            ui.add_space(9.0);
+                            ui.label(RichText::new("A detecção específica de Pure e Sol ainda não foi implementada. O GC Launcher não presume que esses pacotes estejam instalados apenas porque o CSP está presente.").size(10.0).color(MUTED));
+                        });
+                    }
+                }
             }
             "Showrooms" => {
                 let showroom_entries = self.installation.as_ref().map(|installation| {
@@ -3348,18 +3431,12 @@ impl eframe::App for GcLauncherApp {
                             &["Weather", "WeatherFX", "RainFX", "Pure / Sol"],
                             self.weather_tab.min(3),
                         ),
-                        Page::Showrooms => (
-                            &["Showrooms", "Favorites", "Recent"],
-                            self.showroom_tab.min(2),
-                        ),
+                        Page::Showrooms => (&["Installed"], 0),
                         Page::Apps => (
                             &["Python Apps", "Lua Apps", "Tools"],
                             self.apps_tab.min(2),
                         ),
-                        Page::Downloads => (
-                            &["Downloads", "Completed", "Queue"],
-                            self.downloads_tab.min(2),
-                        ),
+                        Page::Downloads => (&["Downloads"], 0),
                         Page::Settings => {
                             let selected = match self.settings_page {
                                 SettingsPage::General => 0,
