@@ -3649,21 +3649,13 @@ impl GcLauncherApp {
                     .and_then(|installation| installation.csp_version.clone())
                     .unwrap_or_else(|| "Não identificada".into());
                 let installation_root = self.installation.as_ref().map(|installation| installation.root.clone());
-                let manifest_path = installation_root.as_ref()
-                    .map(|root| root.join("extension").join("config").join("data_manifest.ini"));
-                let manifest_exists = manifest_path.as_ref().is_some_and(|path| path.is_file());
+                let manifest_exists = self.installation.as_ref()
+                    .is_some_and(|installation| installation.has_csp_manifest);
                 let weather_entries = weather_items.iter().map(|name| {
-                    let preview = installation_root.as_ref().and_then(|root| {
-                        let folders = [
-                            root.join("content").join("weather").join(name),
-                            root.join("extension").join("weather").join(name),
-                        ];
-                        let directory = folders.into_iter().find(|path| path.is_dir())?;
-                        ["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "screenshot.png", "screenshot.jpg", "thumb.png"]
-                            .iter()
-                            .map(|file| directory.join(file))
-                            .find(|path| path.is_file())
-                    });
+                    let preview = self.weather_preview_cache
+                        .get(&name.to_ascii_lowercase())
+                        .cloned()
+                        .flatten();
                     (name.clone(), preview)
                 }).collect::<Vec<_>>();
 
