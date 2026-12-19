@@ -2638,40 +2638,100 @@ impl GcLauncherApp {
                 ui.add_space(12.0);
                 match active_tab {
                     0 => {
+                        let root = self.installation.as_ref().map(|installation| installation.root.clone());
+                        let count_directories = |path: std::path::PathBuf| {
+                            std::fs::read_dir(path)
+                                .ok()
+                                .into_iter()
+                                .flatten()
+                                .filter_map(Result::ok)
+                                .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+                                .count()
+                        };
+                        let car_count = self.cars_cache.len();
+                        let track_count = self.tracks_cache.len();
+                        let skin_count = self.cars_cache.iter().map(|entry| entry.variants.len()).sum::<usize>();
+                        let weather_count = self.weather_options.len();
+                        let showroom_count = root.as_ref()
+                            .map(|root| count_directories(root.join("content").join("showroom")))
+                            .unwrap_or(0);
+                        let app_count = root.as_ref()
+                            .map(|root| {
+                                count_directories(root.join("apps").join("python"))
+                                    + count_directories(root.join("apps").join("lua"))
+                                    + count_directories(root.join("extension").join("lua").join("apps"))
+                            })
+                            .unwrap_or(0);
+                        let library_items = vec![
+                            ("▣".to_owned(), "Carros".to_owned(), "Veículos e variantes instaladas".to_owned(), "content/cars".to_owned(), format!("{car_count} carros"), Page::Cars),
+                            ("▤".to_owned(), "Pistas".to_owned(), "Circuitos e layouts detectados".to_owned(), "content/tracks".to_owned(), format!("{track_count} pistas"), Page::Tracks),
+                            ("◈".to_owned(), "Skins".to_owned(), "Pinturas vinculadas aos carros".to_owned(), "content/cars/*/skins".to_owned(), format!("{skin_count} skins"), Page::Cars),
+                            ("☁".to_owned(), "Clima".to_owned(), "Presets locais de tempo e céu".to_owned(), "content/weather".to_owned(), format!("{weather_count} presets"), Page::Weather),
+                            ("▧".to_owned(), "Showrooms".to_owned(), "Ambientes encontrados na instalação".to_owned(), "content/showroom".to_owned(), format!("{showroom_count} ambientes"), Page::Showrooms),
+                            ("⚙".to_owned(), "Aplicativos".to_owned(), "Apps Python e Lua encontrados".to_owned(), "apps / extension/lua/apps".to_owned(), format!("{app_count} diretórios"), Page::Apps),
+                        ];
+                        let query = self.section_search.trim().to_ascii_lowercase();
+                        let visible_items = library_items.iter()
+                            .filter(|(_, label, desc, path, _, _)| {
+                                query.is_empty()
+                                    || label.to_ascii_lowercase().contains(&query)
+                                    || desc.to_ascii_lowercase().contains(&query)
+                                    || path.to_ascii_lowercase().contains(&query)
+                            })
+                            .collect::<Vec<_>>();
+
                         ui.columns(2, |cols| {
                             Self::card(&mut cols[0], |ui| {
-                                ui.heading(RichText::new("Bibliotecas instaladas").size(15.0));
-                                ui.separator();
-                                for (icon, label, desc, path) in [
-                                    ("▣", "Carros", "Veículos, variantes e skins", "content/cars"),
-                                    ("▤", "Pistas", "Circuitos, layouts e extensões", "content/tracks"),
-                                    ("◈", "Skins", "Pinturas e liveries", "content/cars/*/skins"),
-                                    ("☁", "Clima", "Presets e configurações de céu", "content/weather"),
-                                    ("▧", "Showrooms", "Ambientes de apresentação", "content/showroom"),
-                                    ("⚙", "Aplicativos", "Apps Python e Lua", "apps"),
-                                ] {
-                                    ui.horizontal(|ui| {
-                                        ui.label(RichText::new(icon).size(19.0).color(ACCENT));
-                                        ui.vertical(|ui| {
-                                            ui.label(RichText::new(label).strong());
-                                            ui.label(RichText::new(desc).size(10.0).color(MUTED));
-                                            ui.label(RichText::new(path).size(9.0).color(MUTED).monospace());
-                                        });
+                                ui.horizontal(|ui| {
+                                    ui.heading(RichText::new("Bibliotecas instaladas").size(15.0));
+                                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        ui.label(RichText::new(format!("{} CATEGORIAS", visible_items.len())).size(9.0).strong().color(ACCENT));
                                     });
-                                    ui.add_space(8.0);
+                                });
+                                ui.separator();
+                                if visible_items.is_empty() {
+                                    ui.vertical_centered(|ui| {
+                                        ui.add_space(16.0);
+                                        ui.label(RichText::new("Nenhuma categoria corresponde à pesquisa.").size(10.0).color(MUTED));
+                                        ui.add_space(16.0);
+                                    });
+                                } else {
+                                    for (icon, label, desc, path, count, page) in &visible_items {
+                                        ui.horizontal(|ui| {
+                                            ui.label(RichText::new(icon).size(19.0).color(ACCENT));
+                                            ui.vertical(|ui| {
+                                                ui.label(RichText::new(label).strong());
+                                                ui.label(RichText::new(desc).size(10.0).color(MUTED));
+                                                ui.label(RichText::new(path).size(9.0).color(MUTED).monospace());
+                                            });
+                                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                                ui.vertical(|ui| {
+                                                    ui.label(RichText::new(count).size(9.5).strong().color(TEXT));
+                                                    if ui.small_button("Abrir").clicked() {
+                                                        self.page = *page;
+                                                    }
+                                                });
+                                            });
+                                        });
+                                        ui.separator();
+                                    }
                                 }
                             });
                             Self::card(&mut cols[1], |ui| {
                                 ui.heading(RichText::new("Estado da instalação").size(15.0));
                                 ui.separator();
                                 info_row(ui, "Diretório do jogo", if self.installation.is_some() { "Detectado" } else { "Não detectado" });
-                                info_row(ui, "Carros", &self.cars_cache.len().to_string());
-                                info_row(ui, "Pistas", &self.tracks_cache.len().to_string());
+                                info_row(ui, "Carros", &car_count.to_string());
+                                info_row(ui, "Pistas", &track_count.to_string());
+                                info_row(ui, "Skins", &skin_count.to_string());
+                                info_row(ui, "Presets de clima", &weather_count.to_string());
                                 info_row(ui, "Itens desativados", &disabled_count.to_string());
                                 info_row(ui, "Conflitos", "Ainda não analisados");
                                 ui.add_space(10.0);
-                                ui.label(RichText::new("O scanner local lê pastas de carros, pistas, skins e layouts. A análise de conflitos e de outros tipos de conteúdo ainda não está ligada.").size(10.0).color(MUTED));
-                                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("↻  Reexaminar bibliotecas")).clicked() { self.refresh_detection(); }
+                                ui.label(RichText::new("Os números refletem os tipos de conteúdo atualmente indexados. Showrooms e aplicativos são contados diretamente nas pastas locais; outras categorias ainda não possuem scanner próprio.").size(10.0).color(MUTED));
+                                if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("↻  Reexaminar bibliotecas")).clicked() {
+                                    self.refresh_detection();
+                                }
                             });
                         });
                     }
