@@ -377,7 +377,7 @@ impl GcLauncherApp {
                 .clamp(if matches!(saved_session, 0 | 1) { 0.0 } else { 1.0 }, 29.0)
         };
         Self {
-            installation, cars_cache, tracks_cache, status, page: Page::Home, settings_page: SettingsPage::General,
+            installation, cars_cache, tracks_cache, status, page: Page::Drive, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Conditions, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: saved_value("gc.selected_car").unwrap_or_else(|| "ks_ferrari_sf15t".into()),
             selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
@@ -3985,7 +3985,6 @@ impl eframe::App for GcLauncherApp {
                     ui.label(RichText::new("GC").strong().size(21.0).color(ACCENT));
                     ui.separator();
                     let nav = [
-                        (Page::Home, "HOME"),
                         (Page::Drive, "DRIVE"),
                         (Page::Cars, "CONTENT"),
                         (Page::Weather, "WEATHER"),
