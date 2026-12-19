@@ -2307,38 +2307,7 @@ impl GcLauncherApp {
 
     fn settings_page(&mut self, ui: &mut egui::Ui) {
         self.header(ui, "Configurações", "Preferências do launcher, do Assetto Corsa e dos módulos instalados");
-        let categories = [
-            (SettingsPage::General,"Geral","Interface, idioma e comportamento","◉"),
-            (SettingsPage::Assetto,"Assetto Corsa","Instalação, caminhos e documentos","AC"),
-            (SettingsPage::Controls,"Controles","Teclado, gamepad e volante","⌘"),
-            (SettingsPage::Video,"Vídeo","Exibição, qualidade e pós-processamento","▧"),
-            (SettingsPage::Audio,"Áudio","Dispositivos, volumes e efeitos","♫"),
-            (SettingsPage::Csp,"Custom Shaders Patch","Versão, módulos e configurações","CSP"),
-            (SettingsPage::Content,"Conteúdo","Pastas, cache e organização","▦"),
-            (SettingsPage::Developer,"Desenvolvedor","Diagnóstico, logs e informações","⌁"),
-        ];
-        ui.columns(2, |cols| {
-            cols[0].set_max_width(226.0);
-            Self::card(&mut cols[0], |ui| {
-                ui.label(RichText::new("CATEGORIAS").size(9.0).strong().color(MUTED));
-                ui.add_space(8.0);
-                for (page,label,hint,icon) in categories {
-                    let selected=self.settings_page==page;
-                    let fill=if selected{Color32::from_rgb(43,83,116)}else{Color32::TRANSPARENT};
-                    egui::Frame::none().fill(fill).rounding(5.0).inner_margin(egui::Margin::symmetric(8.0,8.0)).show(ui,|ui|{
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui|{
-                            ui.label(RichText::new(icon).size(13.0).strong().color(if selected{ACCENT}else{MUTED}));
-                            ui.vertical(|ui|{
-                                if ui.selectable_label(selected,RichText::new(label).strong().size(12.0)).clicked(){self.settings_page=page;}
-                                ui.label(RichText::new(hint).size(9.0).color(MUTED));
-                            });
-                        });
-                    });
-                    ui.add_space(3.0);
-                }
-            });
-            Self::card(&mut cols[1], |ui| {
+        Self::card(ui, |ui| {
                 let title=match self.settings_page{SettingsPage::General=>"Geral",SettingsPage::Assetto=>"Assetto Corsa",SettingsPage::Controls=>"Controles",SettingsPage::Video=>"Vídeo",SettingsPage::Audio=>"Áudio",SettingsPage::Csp=>"Custom Shaders Patch",SettingsPage::Content=>"Conteúdo",SettingsPage::Developer=>"Desenvolvedor"};
                 ui.horizontal(|ui|{ui.heading(RichText::new(title).size(17.0));ui.with_layout(Layout::right_to_left(Align::Center),|ui|{ui.label(RichText::new("PERFIL PADRÃO").size(9.0).color(MUTED));});});
                 ui.separator();
@@ -2488,7 +2457,6 @@ impl GcLauncherApp {
                 }
                 ui.add_space(14.0);ui.separator();
                 ui.horizontal(|ui|{if ui.button("Restaurar padrão").clicked(){self.status_message="Padrões da interface restaurados; nenhuma configuração do jogo foi alterada.".into();}if ui.button("Salvar alterações").clicked(){self.status_message="As preferências ainda não são gravadas em disco.".into();}});
-            });
         });
     }
 
