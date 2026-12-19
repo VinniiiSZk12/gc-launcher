@@ -3372,9 +3372,11 @@ impl GcLauncherApp {
                             info_row(ui, "Versão CSP", &csp_version);
                             info_row(ui, "Weather presets", &total_presets.to_string());
                             if let Some(root) = &installation_root {
+                                let weather_presets_path = root.join("content").join("weather").display().to_string();
+                                let csp_config_path = root.join("extension").join("config").display().to_string();
                                 ui.add_space(7.0);
-                                info_row(ui, "Pasta de presets", &root.join("content").join("weather").display().to_string());
-                                info_row(ui, "Configuração CSP", &root.join("extension").join("config").display().to_string());
+                                info_row(ui, "Pasta de presets", &weather_presets_path);
+                                info_row(ui, "Configuração CSP", &csp_config_path);
                             }
                             ui.add_space(9.0);
                             ui.label(RichText::new("A detecção específica de Pure e Sol ainda não foi implementada. O GC Launcher não presume que esses pacotes estejam instalados apenas porque o CSP está presente.").size(10.0).color(MUTED));
@@ -3500,8 +3502,9 @@ impl GcLauncherApp {
                                     preview_size,
                                     Page::Showrooms,
                                 );
+                                let showroom_directory = path.display().to_string();
                                 info_row(&mut cols[1], "Showroom", name);
-                                info_row(&mut cols[1], "Diretório", &path.display().to_string());
+                                info_row(&mut cols[1], "Diretório", &showroom_directory);
                                 info_row(&mut cols[1], "Prévia de imagem", if preview.is_some() { "Encontrada" } else { "Não encontrada" });
                                 info_row(&mut cols[1], "Visualização 3D", "Não disponível no launcher");
                             });
