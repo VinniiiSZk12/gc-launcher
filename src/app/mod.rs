@@ -857,12 +857,23 @@ impl GcLauncherApp {
             self.refresh_detection();
         }
         ui.add_space(10.0);
+        let show_disabled = self.show_advanced;
+        let mut toggle_disabled_visibility = false;
         let filter = if cars { &mut self.cars_filter } else { &mut self.tracks_filter };
         ui.horizontal(|ui| {
             for (i, label) in ["Todos", "Oficiais", "Mods", "Favoritos", "Desativados"].iter().enumerate() {
                 if ui.selectable_label(*filter == i, *label).clicked() { *filter = i; }
             }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let label = if show_disabled { "Ocultar desativados" } else { "Mostrar desativados" };
+                if ui.button(label).clicked() {
+                    toggle_disabled_visibility = true;
+                }
+            });
         });
+        if toggle_disabled_visibility {
+            self.show_advanced = !self.show_advanced;
+        }
         ui.add_space(12.0);
         let count = self.installation.as_ref().map(|a| if cars { a.car_count } else { a.track_count }).unwrap_or(0);
         let examples: Vec<crate::core::content::ContentEntry> = if cars {
@@ -878,13 +889,15 @@ impl GcLauncherApp {
                 || entry.category.to_lowercase().contains(&query)
                 || entry.year.to_lowercase().contains(&query)
                 || entry.id.to_lowercase().contains(&query);
-            let matches_filter = match if cars { self.cars_filter } else { self.tracks_filter } {
-                0 => true,
-                1 => entry.id.starts_with("ks_"),
-                2 => !entry.id.starts_with("ks_"),
-                3 => self.favorite_items.iter().any(|favorite| favorite == &entry.id),
+            let selected_filter = if cars { self.cars_filter } else { self.tracks_filter };
+            let matches_filter = match selected_filter {
+                0 => self.show_advanced || entry.enabled,
+                1 => entry.id.starts_with("ks_") && (self.show_advanced || entry.enabled),
+                2 => !entry.id.starts_with("ks_") && (self.show_advanced || entry.enabled),
+                3 => self.favorite_items.iter().any(|favorite| favorite == &entry.id)
+                    && (self.show_advanced || entry.enabled),
                 4 => !entry.enabled,
-                _ => true,
+                _ => self.show_advanced || entry.enabled,
             };
             matches_query && matches_filter
         }).collect();
