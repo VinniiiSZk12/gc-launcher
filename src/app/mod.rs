@@ -291,7 +291,7 @@ pub struct GcLauncherApp {
     settings_page: SettingsPage, drive_tab: DriveTab, content_tab: usize, weather_tab: usize, showroom_tab: usize, apps_tab: usize, downloads_tab: usize, csp_category: usize, car_detail_tab: usize, track_detail_tab: usize, cars_filter: usize, tracks_filter: usize, cars_sort: usize, tracks_sort: usize, cars_search: String, tracks_search: String, section_search: String, favorite_items: Vec<String>,
     search: String, selected_car: String, selected_skin: String, selected_track: String, selected_layout: String, selected_showroom: String,
     drive_driver_name: String, drive_driver_nationality: String, drive_setup: String,
-    session: usize, dark_mode: bool, show_sidebar: bool, show_advanced: bool,
+    session: usize, show_advanced: bool,
     drive_abs_mode: u8, drive_tc_mode: u8, auto_clutch: bool, fuel: bool, tyre_wear: bool,
     drive_ideal_line: bool, drive_auto_blip: bool, drive_stability_control: f32,
     drive_auto_brake: bool, drive_auto_shifter: bool, drive_slipstream: bool,
@@ -379,11 +379,11 @@ impl GcLauncherApp {
             selected_car: saved_value("gc.selected_car").unwrap_or_else(|| "ks_ferrari_sf15t".into()),
             selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
             selected_track: saved_value("gc.selected_track").unwrap_or_else(|| "ks_barcelona".into()),
-            selected_layout: saved_value("gc.selected_layout").unwrap_or_else(|| "Grand Prix".into()), selected_showroom: saved_value("gc.selected_showroom").unwrap_or_else(|| "Default showroom".into()), session: saved_session, dark_mode: true,
+            selected_layout: saved_value("gc.selected_layout").unwrap_or_else(|| "Grand Prix".into()), selected_showroom: saved_value("gc.selected_showroom").unwrap_or_else(|| "Default showroom".into()), session: saved_session,
             drive_driver_name: saved_value("gc.drive_driver_name").unwrap_or_else(default_driver_name),
             drive_driver_nationality: saved_value("gc.drive_driver_nationality").unwrap_or_default(),
             drive_setup: saved_value("gc.drive_setup").unwrap_or_default(),
-            show_sidebar: true, show_advanced: saved_bool("gc.show_advanced", false),
+            show_advanced: saved_bool("gc.show_advanced", false),
             drive_abs_mode: saved_value("gc.drive_abs_mode").and_then(|value| value.parse::<u8>().ok())
                 .unwrap_or(if saved_bool("gc.enable_abs", false) { 1 } else { 0 }).min(2),
             drive_tc_mode: saved_value("gc.drive_tc_mode").and_then(|value| value.parse::<u8>().ok())
@@ -399,7 +399,7 @@ impl GcLauncherApp {
             drive_slipstream: saved_bool("gc.drive_slipstream", true),
             weather_fx: saved_bool("gc.weather_fx", true), rain_fx: saved_bool("gc.rain_fx", false),
             fullscreen: false, vsync: true,
-            ui_scale: 1.0, status_message: "GC Launcher · interface em desenvolvimento".into(),
+            ui_scale: saved_f32("gc.ui_scale", 1.0).clamp(0.8, 1.4), status_message: "GC Launcher · interface em desenvolvimento".into(),
             drive_time: saved_f32("gc.drive_time", 14.0).clamp(0.0, 23.99),
             drive_random_time: saved_bool("gc.drive_random_time", false),
             drive_time_multiplier: saved_f32("gc.drive_time_multiplier", 1.0).clamp(0.1, 60.0),
@@ -2446,11 +2446,14 @@ impl GcLauncherApp {
                             Self::card(&mut cols[0], |ui| {
                                 ui.label(RichText::new("APARÊNCIA").size(9.0).strong().color(ACCENT));
                                 ui.add_space(5.0);
-                                ui.checkbox(&mut self.dark_mode, "Tema escuro");
-                                ui.checkbox(&mut self.show_sidebar, "Mostrar barra de navegação");
-                                ui.add_space(6.0);
+                                ui.horizontal(|ui| {
+                                    ui.label(RichText::new("●").size(10.0).color(ACCENT));
+                                    ui.label(RichText::new("Tema escuro ativo").strong().size(11.0));
+                                });
+                                info_row(ui, "Navegação", "Barra superior");
+                                ui.add_space(8.0);
                                 ui.add(egui::Slider::new(&mut self.ui_scale, 0.8..=1.4).text("Escala da interface"));
-                                ui.label(RichText::new("A escala altera o tamanho dos elementos da interface.").size(9.5).color(MUTED));
+                                ui.label(RichText::new("A escala é aplicada imediatamente e mantida nas próximas sessões.").size(9.5).color(MUTED));
                             });
                             Self::card(&mut cols[1], |ui| {
                                 ui.label(RichText::new("COMPORTAMENTO").size(9.0).strong().color(ACCENT));
@@ -2662,7 +2665,10 @@ impl GcLauncherApp {
                     SettingsPage::Content=>{
                         ui.label(RichText::new("BIBLIOTECAS").size(9.0).strong().color(ACCENT));
                         for (name,path) in [("Carros","content/cars"),("Pistas","content/tracks"),("Apps","apps"),("Clima","weather"),("Showrooms","showroom")] {info_row(ui,name,path);}
-                        ui.separator();ui.checkbox(&mut self.show_advanced,"Exibir conteúdo desativado");ui.checkbox(&mut self.dark_mode,"Exibir pré-visualizações");ui.label("Cache, favoritos, tags e regras de organização serão configurados aqui.");
+                        ui.separator();
+                        ui.checkbox(&mut self.show_advanced, "Exibir conteúdo desativado");
+                        info_row(ui, "Pré-visualizações", "Ativas nas bibliotecas compatíveis");
+                        ui.label(RichText::new("Cache, favoritos, tags e regras de organização serão configurados aqui.").size(10.0).color(MUTED));
                     }
                     SettingsPage::Developer=>{
                         ui.label(RichText::new("DIAGNÓSTICO").size(9.0).strong().color(ACCENT));
@@ -2671,8 +2677,18 @@ impl GcLauncherApp {
                         ui.label(RichText::new("Logs locais, exportação de diagnóstico e relatório de compatibilidade serão adicionados nesta seção.").size(10.0).color(MUTED));
                     }
                 }
-                ui.add_space(14.0);ui.separator();
-                ui.horizontal(|ui|{if ui.button("Restaurar padrão").clicked(){self.status_message="Padrões da interface restaurados; nenhuma configuração do jogo foi alterada.".into();}if ui.button("Salvar alterações").clicked(){self.status_message="As preferências ainda não são gravadas em disco.".into();}});
+                ui.add_space(14.0);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    if ui.button("Restaurar aparência padrão").clicked() {
+                        self.ui_scale = 1.0;
+                        self.show_advanced = false;
+                        self.status_message = "Escala e opções avançadas restauradas aos valores padrão.".into();
+                    }
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.label(RichText::new("ESCALA APLICADA AUTOMATICAMENTE").size(9.0).color(MUTED));
+                    });
+                });
         });
     }
 
@@ -3522,6 +3538,7 @@ impl eframe::App for GcLauncherApp {
         if let Ok(value) = serde_json::to_string(&self.drive_presets) { storage.set_string("gc.drive_presets", value); }
         storage.set_string("gc.selected_drive_preset", self.selected_drive_preset.map(|index| index.to_string()).unwrap_or_default());
         storage.set_string("gc.show_advanced", self.show_advanced.to_string());
+        storage.set_string("gc.ui_scale", self.ui_scale.to_string());
         storage.set_string("gc.enable_abs", (self.drive_abs_mode != 0).to_string());
         storage.set_string("gc.enable_tc", (self.drive_tc_mode != 0).to_string());
         storage.set_string("gc.drive_abs_mode", self.drive_abs_mode.to_string());
@@ -3542,6 +3559,7 @@ impl eframe::App for GcLauncherApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        ctx.set_zoom_factor(self.ui_scale.clamp(0.8, 1.4));
         let finished = match self.running_game.as_mut() {
             Some(child) => match child.try_wait() {
                 Ok(Some(status)) => Some(Ok(status)),
