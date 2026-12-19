@@ -2214,17 +2214,33 @@ impl GcLauncherApp {
             ui.add_space(18.0);
             ui.allocate_ui_with_layout(Vec2::new((remaining - 198.0).max(320.0), ui.available_height().min(380.0)), Layout::top_down(Align::Min), |ui| {
                 ui.horizontal(|ui| {
-                    let modes = [(0, "PRACTICE"), (3, "HOTLAP"), (2, "RACE")];
-                    for (index, label) in modes {
+                    for (index, label) in [
+                        (0, "PRACTICE"),
+                        (3, "HOTLAP"),
+                        (7, "TIME ATTACK"),
+                        (2, "RACE"),
+                        (4, "TRACK DAY"),
+                        (8, "WEEKEND"),
+                        (5, "DRIFT"),
+                        (6, "DRAG"),
+                    ] {
                         let selected = self.session == index;
-                        let response = ui.selectable_label(selected, RichText::new(label).size(11.0).strong());
-                        if response.clicked() { self.session = index; }
+                        let response = ui.selectable_label(
+                            selected,
+                            RichText::new(label)
+                                .size(10.0)
+                                .strong()
+                                .color(if selected { ACCENT } else { MUTED }),
+                        );
+                        if response.clicked() {
+                            self.session = index;
+                        }
                     }
                     egui::ComboBox::from_id_source("qd_more_modes")
                         .selected_text("MORE")
                         .show_ui(ui, |ui| {
-                            for (index, label) in [(4, "Track Day"), (5, "Drift"), (6, "Drag"), (7, "Time Attack"), (1, "Qualifying"), (8, "Race Weekend")] {
-                                if ui.selectable_label(self.session == index, label).clicked() { self.session = index; }
+                            if ui.selectable_label(self.session == 1, "Qualifying").clicked() {
+                                self.session = 1;
                             }
                         });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
