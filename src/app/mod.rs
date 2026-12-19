@@ -454,6 +454,10 @@ impl GcLauncherApp {
             .and_then(|profile| crate::core::game_config::read_video_settings(profile).ok().flatten());
         let loaded_audio = game_profile.as_ref()
             .and_then(|profile| crate::core::game_config::read_audio_settings(profile).ok().flatten());
+        let loaded_weather_fx = installation.as_ref().zip(game_profile.as_ref())
+            .and_then(|(installation, profile)| crate::core::game_config::read_csp_enabled(&installation.root, profile, "weather_fx.ini").ok().flatten());
+        let loaded_rain_fx = installation.as_ref().zip(game_profile.as_ref())
+            .and_then(|(installation, profile)| crate::core::game_config::read_csp_enabled(&installation.root, profile, "rain_fx.ini").ok().flatten());
         let saved_value = |key: &str| cc.storage.and_then(|storage| storage.get_string(key));
         let saved_session = saved_value("gc.session").and_then(|value| value.parse::<usize>().ok()).unwrap_or(0).min(8);
         let drive_presets = saved_value("gc.drive_presets").and_then(|value| serde_json::from_str::<Vec<QuickDrivePreset>>(&value).ok()).unwrap_or_default();
@@ -511,7 +515,8 @@ impl GcLauncherApp {
             drive_auto_brake: saved_bool("gc.drive_auto_brake", false),
             drive_auto_shifter: saved_bool("gc.drive_auto_shifter", false),
             drive_slipstream: saved_bool("gc.drive_slipstream", true),
-            weather_fx: saved_bool("gc.weather_fx", true), rain_fx: saved_bool("gc.rain_fx", false),
+            weather_fx: loaded_weather_fx.unwrap_or_else(|| saved_bool("gc.weather_fx", true)),
+            rain_fx: loaded_rain_fx.unwrap_or_else(|| saved_bool("gc.rain_fx", false)),
             fullscreen: saved_bool("gc.fullscreen", loaded_video.as_ref().map(|settings| settings.fullscreen).unwrap_or(false)),
             vsync: saved_bool("gc.vsync", loaded_video.as_ref().map(|settings| settings.vsync).unwrap_or(true)),
             video_resolution: saved_value("gc.video_resolution").unwrap_or_else(|| loaded_video.as_ref()
@@ -706,6 +711,48 @@ impl GcLauncherApp {
         };
         match crate::core::game_config::restore_backup(&profile, filename) {
             Ok(()) => self.status_message = format!("Configuração original de {filename} restaurada."),
+            Err(error) => self.status_message = format!("Falha ao restaurar {filename}: {error}"),
+        }
+    }
+
+    fn apply_csp_toggle(&mut self, filename: &str, enabled: bool) {
+        let Some(installation) = self.installation.as_ref() else {
+            self.status_message = "Instalação do Assetto Corsa não detectada.".into();
+            return;
+        };
+        let root = installation.root.clone();
+        let profile = match crate::core::game_config::user_profile_directory() {
+            Ok(profile) => profile,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
+        match crate::core::game_config::write_csp_enabled(&root, &profile, filename, enabled) {
+            Ok(path) => self.status_message = format!("{} aplicado em {}. O original foi preservado em backup.", filename, path.display()),
+            Err(error) => self.status_message = format!("Falha ao aplicar {filename}: {error}"),
+        }
+    }
+
+    fn restore_csp_toggle(&mut self, filename: &str) {
+        let Some(installation) = self.installation.as_ref() else {
+            self.status_message = "Instalação do Assetto Corsa não detectada.".into();
+            return;
+        };
+        let root = installation.root.clone();
+        let profile = match crate::core::game_config::user_profile_directory() {
+            Ok(profile) => profile,
+            Err(error) => {
+                self.status_message = error;
+                return;
+            }
+        };
+        match crate::core::game_config::restore_csp_backup(&root, &profile, filename) {
+            Ok(path) => {
+                self.status_message = format!("Configuração original restaurada: {}.", path.display());
+                if filename == "weather_fx.ini" { self.weather_fx = crate::core::game_config::read_csp_enabled(&root, &profile, filename).ok().flatten().unwrap_or(self.weather_fx); }
+                if filename == "rain_fx.ini" { self.rain_fx = crate::core::game_config::read_csp_enabled(&root, &profile, filename).ok().flatten().unwrap_or(self.rain_fx); }
+            }
             Err(error) => self.status_message = format!("Falha ao restaurar {filename}: {error}"),
         }
     }
@@ -3316,17 +3363,11 @@ impl GcLauncherApp {
                                 match self.csp_category {
                                     2 => {
                                         ui.checkbox(&mut self.weather_fx, "Enable WeatherFX");
-                                        let mut transitions = true;
-                                        let mut clouds = true;
-                                        ui.checkbox(&mut transitions, "Smooth weather transitions");
-                                        ui.checkbox(&mut clouds, "Cloud shadows");
+                                        ui.label(RichText::new("Controla BASIC / ENABLED em weather_fx.ini.").size(9.5).color(MUTED));
                                     }
                                     3 => {
                                         ui.checkbox(&mut self.rain_fx, "Enable RainFX");
-                                        let mut spray = true;
-                                        let mut puddles = true;
-                                        ui.checkbox(&mut spray, "Water spray");
-                                        ui.checkbox(&mut puddles, "Dynamic puddles");
+                                        ui.label(RichText::new("Controla BASIC / ENABLED em rain_fx.ini.").size(9.5).color(MUTED));
                                     }
                                     1 | 8 | 9 | 10 | 11 | 12 => {
                                         let mut reflections = true;
@@ -3354,10 +3395,26 @@ impl GcLauncherApp {
                                 info_row(ui, "Versão", self.installation.as_ref().and_then(|ac| ac.csp_version.as_deref()).unwrap_or("Não identificada"));
                                 info_row(ui, "Manifesto", "extension/config/data_manifest.ini");
                                 info_row(ui, "Preferências", "Documents/Assetto Corsa/cfg/extension");
+                                if self.csp_category == 2 || self.csp_category == 3 {
+                                    let (filename, enabled) = if self.csp_category == 2 {
+                                        ("weather_fx.ini", self.weather_fx)
+                                    } else {
+                                        ("rain_fx.ini", self.rain_fx)
+                                    };
+                                    ui.add_space(8.0);
+                                    ui.horizontal(|ui| {
+                                        if ui.button("Aplicar ao CSP").clicked() {
+                                            self.apply_csp_toggle(filename, enabled);
+                                        }
+                                        if ui.button("Restaurar original").clicked() {
+                                            self.restore_csp_toggle(filename);
+                                        }
+                                    });
+                                }
                             });
                         });
                         ui.add_space(8.0);
-                        ui.label(RichText::new("Painel demonstrativo: a leitura dinâmica dos INI, a validação de opções por versão e a gravação segura ainda serão implementadas.").size(10.0).color(MUTED));
+                        ui.label(RichText::new("WeatherFX e RainFX leem e gravam o sinalizador BASIC / ENABLED nos respectivos INI, com backup restaurável. As demais categorias continuam em modo demonstrativo e não alteram arquivos do CSP.").size(10.0).color(MUTED));
                     }
                     SettingsPage::Content=>{
                         ui.label(RichText::new("BIBLIOTECAS").size(9.0).strong().color(ACCENT));
