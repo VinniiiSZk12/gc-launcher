@@ -159,6 +159,99 @@ pub fn read_audio_settings(profile: &Path) -> Result<Option<AudioSettings>, Stri
     }))
 }
 
+fn csp_config_candidates(root: &Path, profile: &Path, filename: &str) -> Result<[PathBuf; 2], String> {
+    if !matches!(filename, "weather_fx.ini" | "rain_fx.ini") {
+        return Err("Arquivo de configuração CSP não permitido.".to_owned());
+    }
+    Ok([
+        cfg_directory(profile).join("extension").join(filename),
+        root.join("extension").join("config").join(filename),
+    ])
+}
+
+fn find_csp_config(root: &Path, profile: &Path, filename: &str) -> Result<PathBuf, String> {
+    let candidates = csp_config_candidates(root, profile, filename)?;
+    candidates.into_iter().find(|path| path.is_file())
+        .ok_or_else(|| format!("{} não foi encontrado na configuração do usuário nem na instalação do jogo.", filename))
+}
+
+pub fn read_csp_enabled(root: &Path, profile: &Path, filename: &str) -> Result<Option<bool>, String> {
+    let candidates = csp_config_candidates(root, profile, filename)?;
+    let Some(path) = candidates.into_iter().find(|path| path.is_file()) else {
+        return Ok(None);
+    };
+    let source = fs::read_to_string(&path)
+        .map_err(|error| format!("Não foi possível ler {}: {error}", path.display()))?;
+    let value = ini_value(&source, "BASIC", "ENABLED");
+    Ok(value.map(|value| match value.to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => true,
+        "0" | "false" | "no" | "off" => false,
+        _ => false,
+    }))
+}
+
+pub fn write_csp_enabled(root: &Path, profile: &Path, filename: &str, enabled: bool) -> Result<PathBuf, String> {
+    let target = find_csp_config(root, profile, filename)?;
+    let metadata = fs::symlink_metadata(&target)
+        .map_err(|error| format!("Não foi possível verificar {}: {error}", target.display()))?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!("O arquivo {} não é um arquivo regular.", target.display()));
+    }
+
+    let backup = PathBuf::from(format!("{}.gc-backup", target.display()));
+    let temporary = PathBuf::from(format!("{}.gc-tmp", target.display()));
+    if !backup.exists() {
+        fs::copy(&target, &backup)
+            .map_err(|error| format!("Não foi possível preservar o original {}: {error}", target.display()))?;
+    }
+    let source = fs::read_to_string(&target)
+        .map_err(|error| format!("Não foi possível ler {}: {error}", target.display()))?;
+    let output = set_ini_value(&source, "BASIC", "ENABLED", if enabled { "1" } else { "0" });
+    fs::write(&temporary, output.as_bytes())
+        .map_err(|error| format!("Não foi possível gravar o arquivo temporário: {error}"))?;
+
+    if let Err(error) = fs::remove_file(&target) {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Não foi possível substituir {}: {error}", target.display()));
+    }
+    if let Err(error) = fs::rename(&temporary, &target) {
+        let _ = fs::remove_file(&temporary);
+        let _ = fs::copy(&backup, &target);
+        return Err(format!("Não foi possível finalizar {}: {error}", target.display()));
+    }
+    Ok(target)
+}
+
+pub fn has_csp_backup(root: &Path, profile: &Path, filename: &str) -> bool {
+    csp_config_candidates(root, profile, filename)
+        .map(|candidates| candidates.iter().any(|path| {
+            PathBuf::from(format!("{}.gc-backup", path.display())).is_file()
+        }))
+        .unwrap_or(false)
+}
+
+pub fn restore_csp_backup(root: &Path, profile: &Path, filename: &str) -> Result<PathBuf, String> {
+    let candidates = csp_config_candidates(root, profile, filename)?;
+    let (target, backup) = candidates.into_iter().find_map(|path| {
+        let backup = PathBuf::from(format!("{}.gc-backup", path.display()));
+        backup.is_file().then_some((path, backup))
+    }).ok_or_else(|| format!("Não existe backup do GC Launcher para {filename}."))?;
+
+    if target.exists() {
+        let metadata = fs::symlink_metadata(&target)
+            .map_err(|error| format!("Não foi possível verificar {}: {error}", target.display()))?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err(format!("O destino {} não é um arquivo regular.", target.display()));
+        }
+        fs::remove_file(&target)
+            .map_err(|error| format!("Não foi possível remover a configuração atual: {error}"))?;
+    }
+    fs::rename(&backup, &target)
+        .map_err(|error| format!("Não foi possível restaurar o backup original: {error}"))?;
+    let _ = fs::remove_file(PathBuf::from(format!("{}.gc-tmp", target.display())));
+    Ok(target)
+}
+
 fn write_managed_ini(
     profile: &Path,
     filename: &str,
@@ -440,6 +533,37 @@ UISOUNDS=0.6
         assert!(output.contains("UISOUNDS=0.650"));
         restore_backup(&temp.0, "audio.ini").unwrap();
         assert!(!target.exists());
+    }
+
+
+    #[test]
+    fn csp_weather_toggles_update_and_restore_user_override() {
+        let temp = TestDirectory::new();
+        let root = temp.0.join("game");
+        let profile = temp.0.join("profile");
+        let config = cfg_directory(&profile).join("extension");
+        fs::create_dir_all(&config).unwrap();
+        let target = config.join("weather_fx.ini");
+        fs::write(&target, "[BASIC]\\nENABLED=1\\nCONTROLLER=sol\\n").unwrap();
+
+        assert_eq!(read_csp_enabled(&root, &profile, "weather_fx.ini").unwrap(), Some(true));
+        write_csp_enabled(&root, &profile, "weather_fx.ini", false).unwrap();
+        let changed = fs::read_to_string(&target).unwrap();
+        assert!(changed.contains("ENABLED=0"));
+        assert!(changed.contains("CONTROLLER=sol"));
+        assert!(has_csp_backup(&root, &profile, "weather_fx.ini"));
+
+        restore_csp_backup(&root, &profile, "weather_fx.ini").unwrap();
+        assert_eq!(fs::read_to_string(target).unwrap(), "[BASIC]\\nENABLED=1\\nCONTROLLER=sol\\n");
+    }
+
+    #[test]
+    fn csp_writer_rejects_unknown_filenames_and_missing_files() {
+        let temp = TestDirectory::new();
+        let root = temp.0.join("game");
+        let profile = temp.0.join("profile");
+        assert!(write_csp_enabled(&root, &profile, "../weather_fx.ini", true).is_err());
+        assert!(write_csp_enabled(&root, &profile, "weather_fx.ini", true).is_err());
     }
 
     #[test]
