@@ -2520,7 +2520,7 @@ impl GcLauncherApp {
                                         .width(175.0)
                                         .selected_text(if current_car_name.is_empty() { "Select car" } else { &current_car_name })
                                         .show_ui(ui, |ui| {
-                                            for car in &car_options {
+                                            for car in car_options.iter() {
                                                 if car.enabled && ui.selectable_value(&mut opponent.car_id, car.id.clone(), &car.name).changed() {
                                                     opponent.skin_id.clear();
                                                     opponent.setup_id.clear();
