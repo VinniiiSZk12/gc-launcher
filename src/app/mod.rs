@@ -296,6 +296,9 @@ pub struct GcLauncherApp {
     drive_ideal_line: bool, drive_auto_blip: bool, drive_stability_control: f32,
     drive_auto_brake: bool, drive_auto_shifter: bool, drive_slipstream: bool,
     damage: bool, drive_damage_multiplier: f32, weather_fx: bool, rain_fx: bool, fullscreen: bool, vsync: bool,
+    video_resolution: String, video_antialiasing: String, video_anisotropic: String, video_reflections: String, video_shadows: String,
+    audio_output: String, audio_master_volume: f32, audio_engine_volume: f32, audio_tyre_volume: f32,
+    audio_environment_volume: f32, audio_interface_volume: f32,
     ui_scale: f32, status_message: String,
     drive_time: f32, drive_random_time: bool, drive_time_multiplier: f32,
     drive_temperature: f32, drive_random_temperature: bool, drive_road_temperature: f32,
@@ -398,7 +401,19 @@ impl GcLauncherApp {
             drive_auto_shifter: saved_bool("gc.drive_auto_shifter", false),
             drive_slipstream: saved_bool("gc.drive_slipstream", true),
             weather_fx: saved_bool("gc.weather_fx", true), rain_fx: saved_bool("gc.rain_fx", false),
-            fullscreen: false, vsync: true,
+            fullscreen: saved_bool("gc.fullscreen", false),
+            vsync: saved_bool("gc.vsync", true),
+            video_resolution: saved_value("gc.video_resolution").unwrap_or_else(|| "1600 × 900".into()),
+            video_antialiasing: saved_value("gc.video_antialiasing").unwrap_or_else(|| "4x".into()),
+            video_anisotropic: saved_value("gc.video_anisotropic").unwrap_or_else(|| "8x".into()),
+            video_reflections: saved_value("gc.video_reflections").unwrap_or_else(|| "Médio".into()),
+            video_shadows: saved_value("gc.video_shadows").unwrap_or_else(|| "Médio".into()),
+            audio_output: saved_value("gc.audio_output").unwrap_or_else(|| "Padrão do sistema".into()),
+            audio_master_volume: saved_f32("gc.audio_master_volume", 80.0).clamp(0.0, 100.0),
+            audio_engine_volume: saved_f32("gc.audio_engine_volume", 85.0).clamp(0.0, 100.0),
+            audio_tyre_volume: saved_f32("gc.audio_tyre_volume", 75.0).clamp(0.0, 100.0),
+            audio_environment_volume: saved_f32("gc.audio_environment_volume", 70.0).clamp(0.0, 100.0),
+            audio_interface_volume: saved_f32("gc.audio_interface_volume", 65.0).clamp(0.0, 100.0),
             ui_scale: saved_f32("gc.ui_scale", 1.0).clamp(0.8, 1.4), status_message: "GC Launcher · interface em desenvolvimento".into(),
             drive_time: saved_f32("gc.drive_time", 14.0).clamp(0.0, 23.99),
             drive_random_time: saved_bool("gc.drive_random_time", false),
@@ -2628,33 +2643,53 @@ impl GcLauncherApp {
                                 ui.add_space(5.0);
                                 ui.checkbox(&mut self.fullscreen, "Tela cheia");
                                 ui.checkbox(&mut self.vsync, "Sincronização vertical");
-                                let mut resolution = "1600 × 900";
-                                egui::ComboBox::from_label("Resolução")
-                                    .selected_text(resolution)
+                                egui::ComboBox::from_id_source("video_resolution")
+                                    .width(ui.available_width())
+                                    .selected_text(&self.video_resolution)
                                     .show_ui(ui, |ui| {
                                         for value in ["1280 × 720", "1366 × 768", "1600 × 900", "1920 × 1080", "2560 × 1440"] {
-                                            ui.selectable_value(&mut resolution, value, value);
+                                            ui.selectable_value(&mut self.video_resolution, value.to_owned(), value);
                                         }
                                     });
+                                ui.label(RichText::new("Resolução preferida para a futura gravação em video.ini.").size(9.0).color(MUTED));
                             });
                             Self::card(&mut cols[1], |ui| {
                                 ui.label(RichText::new("QUALIDADE GRÁFICA").size(9.0).strong().color(ACCENT));
                                 ui.add_space(5.0);
-                                for (name, values) in [
-                                    ("Antialiasing", vec!["Desativado", "2x", "4x", "8x"]),
-                                    ("Filtro anisotrópico", vec!["Desativado", "4x", "8x", "16x"]),
-                                    ("Reflexos", vec!["Desativado", "Baixo", "Médio", "Alto"]),
-                                    ("Sombras", vec!["Baixo", "Médio", "Alto", "Ultra"]),
-                                ] {
-                                    let mut value = values[2];
-                                    egui::ComboBox::from_label(name).selected_text(value).show_ui(ui, |ui| {
-                                        for option in &values {
-                                            ui.selectable_value(&mut value, *option, *option);
+                                egui::ComboBox::from_id_source("video_antialiasing")
+                                    .width(ui.available_width())
+                                    .selected_text(format!("Antialiasing · {}", self.video_antialiasing))
+                                    .show_ui(ui, |ui| {
+                                        for value in ["Desativado", "2x", "4x", "8x"] {
+                                            ui.selectable_value(&mut self.video_antialiasing, value.to_owned(), value);
                                         }
                                     });
-                                }
+                                egui::ComboBox::from_id_source("video_anisotropic")
+                                    .width(ui.available_width())
+                                    .selected_text(format!("Filtro anisotrópico · {}", self.video_anisotropic))
+                                    .show_ui(ui, |ui| {
+                                        for value in ["Desativado", "4x", "8x", "16x"] {
+                                            ui.selectable_value(&mut self.video_anisotropic, value.to_owned(), value);
+                                        }
+                                    });
+                                egui::ComboBox::from_id_source("video_reflections")
+                                    .width(ui.available_width())
+                                    .selected_text(format!("Reflexos · {}", self.video_reflections))
+                                    .show_ui(ui, |ui| {
+                                        for value in ["Desativado", "Baixo", "Médio", "Alto"] {
+                                            ui.selectable_value(&mut self.video_reflections, value.to_owned(), value);
+                                        }
+                                    });
+                                egui::ComboBox::from_id_source("video_shadows")
+                                    .width(ui.available_width())
+                                    .selected_text(format!("Sombras · {}", self.video_shadows))
+                                    .show_ui(ui, |ui| {
+                                        for value in ["Baixo", "Médio", "Alto", "Ultra"] {
+                                            ui.selectable_value(&mut self.video_shadows, value.to_owned(), value);
+                                        }
+                                    });
                                 ui.add_space(5.0);
-                                ui.label(RichText::new("Os controles de vídeo ainda não gravam em video.ini.").size(9.5).color(MUTED));
+                                ui.label(RichText::new("As preferências são salvas no GC Launcher. A escrita em video.ini ainda não foi conectada.").size(9.5).color(MUTED));
                             });
                         });
                     },
@@ -2663,26 +2698,33 @@ impl GcLauncherApp {
                             Self::card(&mut cols[0], |ui| {
                                 ui.label(RichText::new("MIXAGEM").size(9.0).strong().color(ACCENT));
                                 ui.add_space(5.0);
-                                labeled_slider(ui, "Volume geral", 80.0, 0.0..=100.0, "%");
-                                labeled_slider(ui, "Motor", 85.0, 0.0..=100.0, "%");
-                                labeled_slider(ui, "Pneus", 75.0, 0.0..=100.0, "%");
-                                labeled_slider(ui, "Ambiente", 70.0, 0.0..=100.0, "%");
-                                labeled_slider(ui, "Interface", 65.0, 0.0..=100.0, "%");
+                                ui.label(RichText::new(format!("Volume geral · {:.0}%", self.audio_master_volume)).size(10.0).color(MUTED));
+                                ui.add(egui::Slider::new(&mut self.audio_master_volume, 0.0..=100.0).show_value(false));
+                                ui.label(RichText::new(format!("Motor · {:.0}%", self.audio_engine_volume)).size(10.0).color(MUTED));
+                                ui.add(egui::Slider::new(&mut self.audio_engine_volume, 0.0..=100.0).show_value(false));
+                                ui.label(RichText::new(format!("Pneus · {:.0}%", self.audio_tyre_volume)).size(10.0).color(MUTED));
+                                ui.add(egui::Slider::new(&mut self.audio_tyre_volume, 0.0..=100.0).show_value(false));
+                                ui.label(RichText::new(format!("Ambiente · {:.0}%", self.audio_environment_volume)).size(10.0).color(MUTED));
+                                ui.add(egui::Slider::new(&mut self.audio_environment_volume, 0.0..=100.0).show_value(false));
+                                ui.label(RichText::new(format!("Interface · {:.0}%", self.audio_interface_volume)).size(10.0).color(MUTED));
+                                ui.add(egui::Slider::new(&mut self.audio_interface_volume, 0.0..=100.0).show_value(false));
                             });
                             Self::card(&mut cols[1], |ui| {
                                 ui.label(RichText::new("DISPOSITIVO DE SAÍDA").size(9.0).strong().color(ACCENT));
                                 ui.add_space(5.0);
-                                let mut output = "Padrão do sistema";
-                                egui::ComboBox::from_label("Saída de áudio").selected_text(output).show_ui(ui, |ui| {
-                                    for value in ["Padrão do sistema", "Alto-falantes", "Fones de ouvido"] {
-                                        ui.selectable_value(&mut output, value, value);
-                                    }
-                                });
+                                egui::ComboBox::from_id_source("audio_output")
+                                    .width(ui.available_width())
+                                    .selected_text(&self.audio_output)
+                                    .show_ui(ui, |ui| {
+                                        for value in ["Padrão do sistema", "Alto-falantes", "Fones de ouvido"] {
+                                            ui.selectable_value(&mut self.audio_output, value.to_owned(), value);
+                                        }
+                                    });
                                 ui.separator();
                                 info_row(ui, "Dispositivo ativo", "Gerenciado pelo sistema");
                                 info_row(ui, "Perfis adicionais", "Não configurados");
                                 ui.add_space(8.0);
-                                ui.label(RichText::new("A interface de áudio ainda não grava os volumes nos arquivos de configuração do jogo.").size(9.5).color(MUTED));
+                                ui.label(RichText::new("Os níveis e a saída são preferências locais salvas pelo GC Launcher. Eles ainda não alteram audio.ini nem o dispositivo ativo do Windows/Wine.").size(9.5).color(MUTED));
                             });
                         });
                     },
@@ -3671,6 +3713,19 @@ impl eframe::App for GcLauncherApp {
         storage.set_string("gc.drive_damage_multiplier", self.drive_damage_multiplier.to_string());
         storage.set_string("gc.weather_fx", self.weather_fx.to_string());
         storage.set_string("gc.rain_fx", self.rain_fx.to_string());
+        storage.set_string("gc.fullscreen", self.fullscreen.to_string());
+        storage.set_string("gc.vsync", self.vsync.to_string());
+        storage.set_string("gc.video_resolution", self.video_resolution.clone());
+        storage.set_string("gc.video_antialiasing", self.video_antialiasing.clone());
+        storage.set_string("gc.video_anisotropic", self.video_anisotropic.clone());
+        storage.set_string("gc.video_reflections", self.video_reflections.clone());
+        storage.set_string("gc.video_shadows", self.video_shadows.clone());
+        storage.set_string("gc.audio_output", self.audio_output.clone());
+        storage.set_string("gc.audio_master_volume", self.audio_master_volume.to_string());
+        storage.set_string("gc.audio_engine_volume", self.audio_engine_volume.to_string());
+        storage.set_string("gc.audio_tyre_volume", self.audio_tyre_volume.to_string());
+        storage.set_string("gc.audio_environment_volume", self.audio_environment_volume.to_string());
+        storage.set_string("gc.audio_interface_volume", self.audio_interface_volume.to_string());
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
