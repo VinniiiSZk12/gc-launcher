@@ -8,6 +8,7 @@ pub struct AcInstallation {
     pub car_count: usize,
     pub track_count: usize,
     pub has_csp: bool,
+    pub has_csp_manifest: bool,
     pub csp_version: Option<String>,
 }
 
@@ -36,6 +37,7 @@ fn looks_like_ac_root(path: &Path) -> Option<AcInstallation> {
         track_count,
         has_csp: path.join("dwrite.dll").is_file()
             || path.join("extension").join("config").is_dir(),
+        has_csp_manifest: path.join("extension").join("config").join("data_manifest.ini").is_file(),
         csp_version: read_csp_version(path),
     })
 }
