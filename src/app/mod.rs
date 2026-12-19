@@ -2505,20 +2505,7 @@ impl GcLauncherApp {
             "Downloads" => self.downloads_tab,
             _ => self.content_tab,
         };
-        ui.horizontal(|ui| {
-            for (i, tab) in tabs.iter().enumerate() {
-                if ui.selectable_label(active_tab == i, *tab).clicked() {
-                    active_tab = i;
-                }
-            }
-        });
-        match title {
-            "Clima" => self.weather_tab = active_tab,
-            "Showrooms" => self.showroom_tab = active_tab,
-            "Aplicativos" => self.apps_tab = active_tab,
-            "Downloads" => self.downloads_tab = active_tab,
-            _ => self.content_tab = active_tab,
-        }
+        let _ = tabs;
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             ui.add_sized(
@@ -3044,31 +3031,95 @@ impl eframe::App for GcLauncherApp {
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.add_space(12.0);
-                    let items: &[(&str, Page)] = match self.page {
-                        Page::Drive => &[("Quick Drive", Page::Drive), ("Career", Page::Drive), ("Championships", Page::Drive)],
-                        Page::Cars | Page::Tracks => &[
-                            ("Cars", Page::Cars), ("Tracks", Page::Tracks), ("Python Apps", Page::Apps),
-                            ("Lua Apps", Page::Apps), ("Showrooms", Page::Showrooms), ("Weather", Page::Weather),
-                            ("Content Manager", Page::Content),
-                        ],
-                        Page::Content => &[("Installed", Page::Content), ("Updates", Page::Content), ("Conflicts", Page::Content), ("History", Page::Content)],
-                        Page::Weather => &[("Weather", Page::Weather), ("WeatherFX", Page::Weather), ("RainFX", Page::Weather), ("Pure / Sol", Page::Weather)],
-                        Page::Showrooms => &[("Showrooms", Page::Showrooms), ("Favorites", Page::Showrooms), ("Recent", Page::Showrooms)],
-                        Page::Apps => &[("Python Apps", Page::Apps), ("Lua Apps", Page::Apps), ("Tools", Page::Apps)],
-                        Page::Downloads => &[("Downloads", Page::Downloads), ("Completed", Page::Downloads), ("Queue", Page::Downloads)],
-                        Page::Settings => &[("General", Page::Settings), ("Appearance", Page::Settings), ("Assetto Corsa", Page::Settings), ("Custom Shaders Patch", Page::Settings)],
-                        _ => &[("Overview", Page::Home)],
+                    let (items, selected_index): (&[&str], usize) = match self.page {
+                        Page::Drive => (&["Quick Drive"], 0),
+                        Page::Cars | Page::Tracks => (
+                            &["Cars", "Tracks", "Content Manager"],
+                            if self.page == Page::Cars { 0 } else { 1 },
+                        ),
+                        Page::Content => (
+                            &["Installed", "Updates", "Conflicts", "History"],
+                            self.content_tab.min(3),
+                        ),
+                        Page::Weather => (
+                            &["Weather", "WeatherFX", "RainFX", "Pure / Sol"],
+                            self.weather_tab.min(3),
+                        ),
+                        Page::Showrooms => (
+                            &["Showrooms", "Favorites", "Recent"],
+                            self.showroom_tab.min(2),
+                        ),
+                        Page::Apps => (
+                            &["Python Apps", "Lua Apps", "Tools"],
+                            self.apps_tab.min(2),
+                        ),
+                        Page::Downloads => (
+                            &["Downloads", "Completed", "Queue"],
+                            self.downloads_tab.min(2),
+                        ),
+                        Page::Settings => {
+                            let selected = match self.settings_page {
+                                SettingsPage::General => 0,
+                                SettingsPage::Assetto => 1,
+                                SettingsPage::Controls => 2,
+                                SettingsPage::Video => 3,
+                                SettingsPage::Audio => 4,
+                                SettingsPage::Csp => 5,
+                                SettingsPage::Content => 6,
+                                SettingsPage::Developer => 7,
+                            };
+                            (
+                                &[
+                                    "General",
+                                    "Assetto Corsa",
+                                    "Controls",
+                                    "Video",
+                                    "Audio",
+                                    "Custom Shaders Patch",
+                                    "Content",
+                                    "Developer",
+                                ],
+                                selected,
+                            )
+                        }
+                        _ => (&["Overview"], 0),
                     };
-                    for (label, page) in items {
-                        if ui.selectable_label(self.page == *page, *label).clicked() {
-                            self.page = *page;
-                            if *label == "Cars" { self.page = Page::Cars; }
-                            if *label == "Tracks" { self.page = Page::Tracks; }
-                            if *label == "Python Apps" || *label == "Lua Apps" || *label == "Tools" { self.page = Page::Apps; }
-                            if *label == "Showrooms" || *label == "Favorites" || *label == "Recent" { self.page = Page::Showrooms; }
-                            if *label == "Weather" || *label == "WeatherFX" || *label == "RainFX" || *label == "Pure / Sol" { self.page = Page::Weather; }
+
+                    for (index, label) in items.iter().enumerate() {
+                        if ui.selectable_label(index == selected_index, *label).clicked() {
+                            match self.page {
+                                Page::Drive => {}
+                                Page::Cars | Page::Tracks => match index {
+                                    0 => self.page = Page::Cars,
+                                    1 => self.page = Page::Tracks,
+                                    2 => {
+                                        self.page = Page::Content;
+                                        self.content_tab = 0;
+                                    }
+                                    _ => {}
+                                },
+                                Page::Content => self.content_tab = index,
+                                Page::Weather => self.weather_tab = index,
+                                Page::Showrooms => self.showroom_tab = index,
+                                Page::Apps => self.apps_tab = index,
+                                Page::Downloads => self.downloads_tab = index,
+                                Page::Settings => {
+                                    self.settings_page = match index {
+                                        0 => SettingsPage::General,
+                                        1 => SettingsPage::Assetto,
+                                        2 => SettingsPage::Controls,
+                                        3 => SettingsPage::Video,
+                                        4 => SettingsPage::Audio,
+                                        5 => SettingsPage::Csp,
+                                        6 => SettingsPage::Content,
+                                        _ => SettingsPage::Developer,
+                                    };
+                                }
+                                Page::Home | Page::About => self.page = Page::Home,
+                            }
                         }
                     }
+
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.label(RichText::new("Assetto Corsa").size(10.0).color(MUTED));
                         ui.add_space(10.0);
