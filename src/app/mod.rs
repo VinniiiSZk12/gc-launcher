@@ -3228,8 +3228,8 @@ impl GcLauncherApp {
                                 Self::stat_card(&mut cols[3], "CLIMA", &weather_count.to_string(), "Presets");
                             });
                             ui.add_space(7.0);
-                            let installation_path = root.as_ref()
-                                .map(|path| path.display().to_string())
+                            let installation_path = self.installation.as_ref()
+                                .map(|installation| installation.root.display().to_string())
                                 .unwrap_or_else(|| "Não detectado".to_owned());
                             ui.columns(2, |cols| {
                                 info_row(&mut cols[0], "Diretório do jogo", &installation_path);
