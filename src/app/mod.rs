@@ -963,7 +963,7 @@ impl GcLauncherApp {
         ui.add_space(12.0);
         let selected_id = if cars { &self.selected_car } else { &self.selected_track };
         let selected_entry = examples.iter().find(|entry| &entry.id == selected_id);
-        let detail_tab = if cars { &mut self.car_detail_tab } else { &mut self.track_detail_tab };
+        let mut selected_detail_tab = if cars { self.car_detail_tab } else { self.track_detail_tab };
         ui.columns(2, |cols| {
             Self::card(&mut cols[0], |ui| {
                 ui.horizontal(|ui| {
@@ -978,11 +978,11 @@ impl GcLauncherApp {
                 ui.separator();
                 ui.horizontal(|ui| {
                     for (i, label) in (if cars { ["Visão geral", "Skins", "Dados", "Setups"] } else { ["Visão geral", "Layouts", "Pits", "Dados"] }).iter().enumerate() {
-                        if ui.selectable_label(*detail_tab == i, *label).clicked() { *detail_tab = i; }
+                        if ui.selectable_label(selected_detail_tab == i, *label).clicked() { selected_detail_tab = i; }
                     }
                 });
                 ui.add_space(8.0);
-                match *detail_tab {
+                match selected_detail_tab {
                     0 => {
                         info_row(ui, "Identificador", selected_id);
                         if let Some(entry) = selected_entry {
@@ -1134,6 +1134,7 @@ impl GcLauncherApp {
                 ui.label(RichText::new("Nomes, identificadores, skins e layouts são lidos das pastas locais. Pré-visualizações e especificações técnicas completas ainda não foram integradas.").size(9.0).color(MUTED));
             });
         });
+        if cars { self.car_detail_tab = selected_detail_tab; } else { self.track_detail_tab = selected_detail_tab; }
         ui.add_space(10.0);
         ui.label(RichText::new("A indexação básica está ativa. Imagens de prévia, especificações técnicas completas, setups e gerenciamento de skins ainda estão pendentes.").color(MUTED).size(10.0));
     }
