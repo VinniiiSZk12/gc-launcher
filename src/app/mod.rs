@@ -1953,7 +1953,7 @@ impl GcLauncherApp {
                     .width(154.0)
                     .selected_text(&car_name)
                     .show_ui(ui, |ui| {
-                        for entry in &car_options {
+                        for entry in car_options.iter() {
                             if entry.enabled {
                                 ui.selectable_value(&mut self.selected_car, entry.id.clone(), &entry.name);
                             }
@@ -1979,7 +1979,7 @@ impl GcLauncherApp {
                     .width(154.0)
                     .selected_text(&track_name)
                     .show_ui(ui, |ui| {
-                        for entry in &track_options {
+                        for entry in track_options.iter() {
                             if entry.enabled {
                                 ui.selectable_value(&mut self.selected_track, entry.id.clone(), &entry.name);
                             }
@@ -2084,7 +2084,7 @@ impl GcLauncherApp {
                                     .selected_text(if self.drive_random_weather { "Random weather" } else { weather_label(&self.drive_weather) })
                                     .width((ui.available_width() - 58.0).max(90.0))
                                     .show_ui(ui, |ui| {
-                                        for value in &weather_options {
+                                        for value in weather_options.iter() {
                                             ui.selectable_value(&mut self.drive_weather, value.clone(), weather_label(value));
                                         }
                                     });
