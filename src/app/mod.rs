@@ -1119,7 +1119,7 @@ impl GcLauncherApp {
                     self.drive_tab = if cars { DriveTab::Car } else { DriveTab::Track };
                 }
                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::new(if cars { "▧  Gerenciar skins" } else { "▤  Gerenciar layouts" })).clicked() {
-                    *detail_tab = 1;
+                    selected_detail_tab = 1;
                     self.status_message = "Painel de gerenciamento visual selecionado; integração local pendente.".into();
                 }
                 if ui.add_sized([ui.available_width(), 30.0], egui::Button::new("⚙  Configurações do conteúdo")).clicked() {
