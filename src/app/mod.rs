@@ -2442,24 +2442,59 @@ impl GcLauncherApp {
                 ui.separator();
                 match self.settings_page {
                     SettingsPage::General=>{
-                        ui.label(RichText::new("APARÊNCIA").size(9.0).strong().color(ACCENT));
-                        ui.checkbox(&mut self.dark_mode,"Tema escuro");
-                        ui.checkbox(&mut self.show_sidebar,"Mostrar barra de navegação");
-                        ui.add(egui::Slider::new(&mut self.ui_scale,0.8..=1.4).text("Escala da interface"));
-                        ui.add_space(12.0);ui.label(RichText::new("COMPORTAMENTO").size(9.0).strong().color(ACCENT));
-                        ui.checkbox(&mut self.show_advanced,"Exibir opções avançadas");
-                        ui.label(RichText::new("As preferências ainda são temporárias e serão persistidas em arquivo próprio.").size(10.0).color(MUTED));
-                    }
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.label(RichText::new("APARÊNCIA").size(9.0).strong().color(ACCENT));
+                                ui.add_space(5.0);
+                                ui.checkbox(&mut self.dark_mode, "Tema escuro");
+                                ui.checkbox(&mut self.show_sidebar, "Mostrar barra de navegação");
+                                ui.add_space(6.0);
+                                ui.add(egui::Slider::new(&mut self.ui_scale, 0.8..=1.4).text("Escala da interface"));
+                                ui.label(RichText::new("A escala altera o tamanho dos elementos da interface.").size(9.5).color(MUTED));
+                            });
+                            Self::card(&mut cols[1], |ui| {
+                                ui.label(RichText::new("COMPORTAMENTO").size(9.0).strong().color(ACCENT));
+                                ui.add_space(5.0);
+                                ui.checkbox(&mut self.show_advanced, "Exibir opções avançadas");
+                                ui.separator();
+                                info_row(ui, "Modo de armazenamento", "Preferências locais");
+                                info_row(ui, "Perfil ativo", "Padrão");
+                                info_row(ui, "Estado da sincronização", "Não configurada");
+                                ui.add_space(8.0);
+                                ui.label(RichText::new("As opções que ainda não possuem integração aparecem aqui como preferências visuais; elas não alteram arquivos do jogo.").size(9.5).color(MUTED));
+                            });
+                        });
+                    },
                     SettingsPage::Assetto=>{
-                        ui.label(RichText::new("INSTALAÇÃO DETECTADA").size(9.0).strong().color(ACCENT));
-                        info_row(ui,"Estado",if self.installation.is_some(){"Encontrada"}else{"Não encontrada"});
-                        if let Some(ac)=&self.installation{info_row(ui,"Pasta do jogo",&ac.root.display().to_string());info_row(ui,"Executável",&ac.executable.display().to_string());info_row(ui,"Carros",&ac.car_count.to_string());info_row(ui,"Pistas",&ac.track_count.to_string());}
-                        ui.add_space(8.0);if ui.button("↻  Verificar instalação novamente").clicked(){self.refresh_detection();}
-                        ui.separator();ui.label(RichText::new("CAMINHOS DE CONFIGURAÇÃO").size(9.0).strong().color(ACCENT));
-                        info_row(ui,"Configurações do jogo","Documents / Assetto Corsa / cfg");
-                        info_row(ui,"Configurações CSP","Documents / Assetto Corsa / cfg / extension");
-                        ui.label(RichText::new("Os caminhos finais serão resolvidos pelo ambiente Wine/Windows em tempo de execução.").size(10.0).color(MUTED));
-                    }
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.label(RichText::new("INSTALAÇÃO DETECTADA").size(9.0).strong().color(ACCENT));
+                                ui.add_space(5.0);
+                                info_row(ui, "Estado", if self.installation.is_some() { "Encontrada" } else { "Não encontrada" });
+                                if let Some(ac) = &self.installation {
+                                    info_row(ui, "Pasta do jogo", &ac.root.display().to_string());
+                                    info_row(ui, "Executável", &ac.executable.display().to_string());
+                                    info_row(ui, "Carros", &ac.car_count.to_string());
+                                    info_row(ui, "Pistas", &ac.track_count.to_string());
+                                } else {
+                                    ui.label(RichText::new("O launcher procura acs.exe na instalação local.").size(10.0).color(MUTED));
+                                }
+                                ui.add_space(8.0);
+                                if ui.add_sized([ui.available_width(), 29.0], egui::Button::new("↻  Verificar instalação novamente")).clicked() {
+                                    self.refresh_detection();
+                                }
+                            });
+                            Self::card(&mut cols[1], |ui| {
+                                ui.label(RichText::new("CAMINHOS DE CONFIGURAÇÃO").size(9.0).strong().color(ACCENT));
+                                ui.add_space(5.0);
+                                info_row(ui, "Configurações do jogo", "Documents / Assetto Corsa / cfg");
+                                info_row(ui, "Configurações CSP", "Documents / Assetto Corsa / cfg / extension");
+                                info_row(ui, "Setups", "Documents / Assetto Corsa / setups");
+                                ui.add_space(10.0);
+                                ui.label(RichText::new("Os caminhos finais são resolvidos pelo ambiente Windows/Wine em tempo de execução.").size(9.5).color(MUTED));
+                            });
+                        });
+                    },
                     SettingsPage::Controls=>{
                         ui.label(RichText::new("DISPOSITIVO ATIVO").size(9.0).strong().color(ACCENT));
                         let mut input="Teclado";egui::ComboBox::from_id_source("input_device").selected_text(input).show_ui(ui,|ui|{for v in ["Teclado","Controle","Volante"]{ui.selectable_value(&mut input,v,v);}});
@@ -2469,18 +2504,70 @@ impl GcLauncherApp {
                         }
                     }
                     SettingsPage::Video=>{
-                        ui.label(RichText::new("TELA").size(9.0).strong().color(ACCENT));
-                        ui.checkbox(&mut self.fullscreen,"Tela cheia");ui.checkbox(&mut self.vsync,"Sincronização vertical");
-                        let mut resolution="1600 × 900";egui::ComboBox::from_label("Resolução").selected_text(resolution).show_ui(ui,|ui|{for v in ["1280 × 720","1366 × 768","1600 × 900","1920 × 1080","2560 × 1440"]{ui.selectable_value(&mut resolution,v,v);}});
-                        ui.separator();ui.label(RichText::new("QUALIDADE GRÁFICA").size(9.0).strong().color(ACCENT));
-                        for (name,vals) in [("Antialiasing",vec!["Desativado","2x","4x","8x"]),("Filtro anisotrópico",vec!["Desativado","4x","8x","16x"]),("Reflexos",vec!["Desativado","Baixo","Médio","Alto"]),("Sombras",vec!["Baixo","Médio","Alto","Ultra"])]{let mut value=vals[2];egui::ComboBox::from_label(name).selected_text(value).show_ui(ui,|ui|{for v in &vals{ui.selectable_value(&mut value,*v,*v);}});}
-                        ui.label(RichText::new("Controles visuais; gravação em video.ini será conectada depois.").size(10.0).color(MUTED));
-                    }
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.label(RichText::new("TELA").size(9.0).strong().color(ACCENT));
+                                ui.add_space(5.0);
+                                ui.checkbox(&mut self.fullscreen, "Tela cheia");
+                                ui.checkbox(&mut self.vsync, "Sincronização vertical");
+                                let mut resolution = "1600 × 900";
+                                egui::ComboBox::from_label("Resolução")
+                                    .selected_text(resolution)
+                                    .show_ui(ui, |ui| {
+                                        for value in ["1280 × 720", "1366 × 768", "1600 × 900", "1920 × 1080", "2560 × 1440"] {
+                                            ui.selectable_value(&mut resolution, value, value);
+                                        }
+                                    });
+                            });
+                            Self::card(&mut cols[1], |ui| {
+                                ui.label(RichText::new("QUALIDADE GRÁFICA").size(9.0).strong().color(ACCENT));
+                                ui.add_space(5.0);
+                                for (name, values) in [
+                                    ("Antialiasing", vec!["Desativado", "2x", "4x", "8x"]),
+                                    ("Filtro anisotrópico", vec!["Desativado", "4x", "8x", "16x"]),
+                                    ("Reflexos", vec!["Desativado", "Baixo", "Médio", "Alto"]),
+                                    ("Sombras", vec!["Baixo", "Médio", "Alto", "Ultra"]),
+                                ] {
+                                    let mut value = values[2];
+                                    egui::ComboBox::from_label(name).selected_text(value).show_ui(ui, |ui| {
+                                        for option in &values {
+                                            ui.selectable_value(&mut value, *option, *option);
+                                        }
+                                    });
+                                }
+                                ui.add_space(5.0);
+                                ui.label(RichText::new("Os controles de vídeo ainda não gravam em video.ini.").size(9.5).color(MUTED));
+                            });
+                        });
+                    },
                     SettingsPage::Audio=>{
-                        ui.label(RichText::new("MIXAGEM").size(9.0).strong().color(ACCENT));
-                        labeled_slider(ui,"Volume geral",80.0,0.0..=100.0,"%");labeled_slider(ui,"Motor",85.0,0.0..=100.0,"%");labeled_slider(ui,"Pneus",75.0,0.0..=100.0,"%");labeled_slider(ui,"Ambiente",70.0,0.0..=100.0,"%");labeled_slider(ui,"Interface",65.0,0.0..=100.0,"%");
-                        ui.separator();let mut output="Padrão do sistema";egui::ComboBox::from_label("Saída de áudio").selected_text(output).show_ui(ui,|ui|{for v in ["Padrão do sistema","Alto-falantes","Fones de ouvido"]{ui.selectable_value(&mut output,v,v);}});
-                    }
+                        ui.columns(2, |cols| {
+                            Self::card(&mut cols[0], |ui| {
+                                ui.label(RichText::new("MIXAGEM").size(9.0).strong().color(ACCENT));
+                                ui.add_space(5.0);
+                                labeled_slider(ui, "Volume geral", 80.0, 0.0..=100.0, "%");
+                                labeled_slider(ui, "Motor", 85.0, 0.0..=100.0, "%");
+                                labeled_slider(ui, "Pneus", 75.0, 0.0..=100.0, "%");
+                                labeled_slider(ui, "Ambiente", 70.0, 0.0..=100.0, "%");
+                                labeled_slider(ui, "Interface", 65.0, 0.0..=100.0, "%");
+                            });
+                            Self::card(&mut cols[1], |ui| {
+                                ui.label(RichText::new("DISPOSITIVO DE SAÍDA").size(9.0).strong().color(ACCENT));
+                                ui.add_space(5.0);
+                                let mut output = "Padrão do sistema";
+                                egui::ComboBox::from_label("Saída de áudio").selected_text(output).show_ui(ui, |ui| {
+                                    for value in ["Padrão do sistema", "Alto-falantes", "Fones de ouvido"] {
+                                        ui.selectable_value(&mut output, value, value);
+                                    }
+                                });
+                                ui.separator();
+                                info_row(ui, "Dispositivo ativo", "Gerenciado pelo sistema");
+                                info_row(ui, "Perfis adicionais", "Não configurados");
+                                ui.add_space(8.0);
+                                ui.label(RichText::new("A interface de áudio ainda não grava os volumes nos arquivos de configuração do jogo.").size(9.5).color(MUTED));
+                            });
+                        });
+                    },
                     SettingsPage::Csp => {
                         let detected = self.installation.as_ref().is_some_and(|a| a.has_csp);
                         ui.horizontal(|ui| {
