@@ -2746,8 +2746,11 @@ impl GcLauncherApp {
                             ui.label(RichText::new("O GC Launcher não consulta servidores nem baixa conteúdo nesta versão.").size(10.0).color(MUTED));
                             ui.add_space(12.0);
                             ui.horizontal(|ui| {
-                                let _ = ui.button("Verificar conteúdo local");
-                                let _ = ui.button("Fontes de atualização");
+                                if ui.button("↻ Verificar conteúdo local").clicked() {
+                                    self.refresh_detection();
+                                }
+                                ui.add_enabled(false, egui::Button::new("Fontes de atualização"))
+                                    .on_hover_text("Fontes remotas ainda não foram configuradas.");
                             });
                         });
                         ui.add_space(10.0);
@@ -2777,14 +2780,23 @@ impl GcLauncherApp {
                             Self::card(&mut cols[1], |ui| {
                                 ui.heading(RichText::new("Política de instalação").size(15.0));
                                 ui.separator();
-                                let mut backup = true;
-                                let mut overwrite = false;
-                                let mut keep = true;
-                                ui.checkbox(&mut backup, "Criar backup antes de substituir");
-                                ui.checkbox(&mut overwrite, "Permitir sobrescrita automática");
-                                ui.checkbox(&mut keep, "Manter arquivos não reconhecidos");
-                                ui.add_space(8.0);
-                                ui.label(RichText::new("Exemplos ilustrativos. Nenhum arquivo foi analisado ou alterado.").size(10.0).color(MUTED));
+                                for (name, detail, state) in [
+                                    ("Backup antes de substituir", "O instalador deverá preservar uma cópia dos arquivos.", "PENDENTE"),
+                                    ("Sobrescrita automática", "Não substituir arquivos sem análise e confirmação.", "DESATIVADA"),
+                                    ("Arquivos não reconhecidos", "Preservar arquivos fora do manifesto do pacote.", "PLANEJADO"),
+                                ] {
+                                    ui.horizontal(|ui| {
+                                        ui.vertical(|ui| {
+                                            ui.label(RichText::new(name).strong().size(11.0));
+                                            ui.label(RichText::new(detail).size(9.5).color(MUTED));
+                                        });
+                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                            ui.label(RichText::new(state).size(8.5).strong().color(MUTED));
+                                        });
+                                    });
+                                    ui.separator();
+                                }
+                                ui.label(RichText::new("Estas regras descrevem o comportamento esperado do futuro instalador; ainda não são aplicadas a arquivos locais.").size(10.0).color(MUTED));
                             });
                         });
                     }
