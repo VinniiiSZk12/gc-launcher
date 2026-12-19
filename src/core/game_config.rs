@@ -342,11 +342,27 @@ mod tests {
         fs::create_dir_all(&cfg).unwrap();
         fs::write(
             cfg.join("video.ini"),
-            "[VIDEO]\\nWIDTH=2560\\nHEIGHT=1440\\nFULLSCREEN=1\\nVSYNC=0\\nANISOTROPIC=16\\nAASAMPLES=8\\nSHADOW_MAP_SIZE=4096\\n[CUBEMAP]\\nSIZE=1024\\n",
+            r#"[VIDEO]
+WIDTH=2560
+HEIGHT=1440
+FULLSCREEN=1
+VSYNC=0
+ANISOTROPIC=16
+AASAMPLES=8
+SHADOW_MAP_SIZE=4096
+[CUBEMAP]
+SIZE=1024
+"#,
         ).unwrap();
         fs::write(
             cfg.join("audio.ini"),
-            "[LEVELS]\\nMASTER=1.0\\nENGINE=0.9\\nTYRES=0.8\\nWIND=0.7\\nUISOUNDS=0.6\\n",
+            r#"[LEVELS]
+MASTER=1.0
+ENGINE=0.9
+TYRES=0.8
+WIND=0.7
+UISOUNDS=0.6
+"#,
         ).unwrap();
 
         let video = read_video_settings(&temp.0).unwrap().unwrap();
