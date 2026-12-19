@@ -3506,7 +3506,7 @@ impl GcLauncherApp {
                     }
                 }
 
-                let mut app_items: Vec<(String, String, std::path::PathBuf, usize)> = Vec::new();
+                let mut app_items: Vec<(String, String, std::path::PathBuf, usize, Option<std::path::PathBuf>)> = Vec::new();
                 for (kind, directory) in &search_roots {
                     for entry in std::fs::read_dir(directory).ok().into_iter().flatten().filter_map(Result::ok) {
                         if !entry.file_type().map(|file_type| file_type.is_dir()).unwrap_or(false) {
@@ -3524,15 +3524,19 @@ impl GcLauncherApp {
                             .filter_map(Result::ok)
                             .filter(|item| item.file_type().map(|kind| kind.is_file()).unwrap_or(false))
                             .count();
-                        app_items.push((kind.clone(), name, path, file_count));
+                        let preview = ["preview.png", "preview.jpg", "preview.jpeg", "preview.webp", "icon.png", "icon.jpg", "logo.png", "logo.jpg", "thumbnail.png"]
+                            .iter()
+                            .map(|file| path.join(file))
+                            .find(|candidate| candidate.is_file());
+                        app_items.push((kind.clone(), name, path, file_count, preview));
                     }
                 }
-                app_items.sort_by_key(|(_, name, path, _)| {
+                app_items.sort_by_key(|(_, name, path, _, _)| {
                     (name.to_ascii_lowercase(), path.to_string_lossy().to_ascii_lowercase())
                 });
                 let query = self.section_search.trim().to_ascii_lowercase();
                 let visible_apps = app_items.iter()
-                    .filter(|(_, name, path, _)| {
+                    .filter(|(_, name, path, _, _)| {
                         query.is_empty()
                             || name.to_ascii_lowercase().contains(&query)
                             || path.to_string_lossy().to_ascii_lowercase().contains(&query)
@@ -3540,7 +3544,7 @@ impl GcLauncherApp {
                     .cloned()
                     .collect::<Vec<_>>();
                 let app_count = visible_apps.len();
-                let total_files = visible_apps.iter().map(|(_, _, _, count)| *count).sum::<usize>();
+                let total_files = visible_apps.iter().map(|(_, _, _, count, _)| *count).sum::<usize>();
 
                 ui.columns(3, |cols| {
                     Self::stat_card(&mut cols[0], "APLICATIVOS", &app_count.to_string(), "Pastas encontradas");
@@ -3585,20 +3589,28 @@ impl GcLauncherApp {
                     });
                 } else {
                     ui.columns(3, |columns| {
-                        for (index, (kind, name, path, file_count)) in visible_apps.iter().enumerate() {
+                        for (index, (kind, name, path, file_count, preview)) in visible_apps.iter().enumerate() {
                             Self::card(&mut columns[index % 3], |ui| {
-                                ui.set_min_height(130.0);
+                                ui.set_min_height(174.0);
+                                self.draw_content_preview(
+                                    ui,
+                                    preview.as_ref(),
+                                    if kind == "Python" { "PYTHON APP" } else if kind == "Lua" { "LUA APP" } else { "LOCAL TOOL" },
+                                    Vec2::new(ui.available_width(), 92.0),
+                                    Page::Apps,
+                                );
+                                ui.add_space(6.0);
                                 ui.horizontal(|ui| {
                                     ui.label(RichText::new(if kind == "Python" { "Py" } else if kind == "Lua" { "Lu" } else { "⚙" })
-                                        .size(22.0).strong().color(ACCENT));
+                                        .size(18.0).strong().color(ACCENT));
                                     ui.vertical(|ui| {
                                         ui.label(RichText::new(name).strong().size(11.0).color(TEXT));
                                         ui.label(RichText::new(kind).size(9.0).color(MUTED));
                                     });
                                 });
-                                ui.add_space(8.0);
+                                ui.add_space(4.0);
                                 info_row(ui, "Arquivos", &file_count.to_string());
-                                ui.label(RichText::new(path.display().to_string()).size(8.5).monospace().color(MUTED));
+                                ui.label(RichText::new(path.display().to_string()).size(8.0).monospace().color(MUTED));
                             });
                             columns[index % 3].add_space(8.0);
                         }
