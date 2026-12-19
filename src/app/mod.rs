@@ -320,7 +320,7 @@ pub struct GcLauncherApp {
     drive_presets: Vec<QuickDrivePreset>, selected_drive_preset: Option<usize>, drive_preset_name: String,
     preview_textures: HashMap<PathBuf, egui::TextureHandle>, preview_failures: HashSet<PathBuf>,
     preview_path_cache: HashMap<String, Option<PathBuf>>,
-    setup_cache: HashMap<String, Vec<String>>,
+    setup_cache: HashMap<String, Arc<Vec<String>>>,
     weather_options: Arc<Vec<String>>,
     preview_tx: mpsc::Sender<(PathBuf, Option<egui::ColorImage>)>,
     preview_rx: mpsc::Receiver<(PathBuf, Option<egui::ColorImage>)>,
@@ -511,13 +511,13 @@ impl GcLauncherApp {
         self.status_message = self.status.clone();
     }
 
-    fn cached_setups_for_car(&mut self, car_id: &str, track_id: &str) -> Vec<String> {
+    fn cached_setups_for_car(&mut self, car_id: &str, track_id: &str) -> Arc<Vec<String>> {
         let key = format!("{car_id}/{track_id}");
         if let Some(setups) = self.setup_cache.get(&key) {
-            return setups.clone();
+            return Arc::clone(setups);
         }
-        let setups = self.available_setups_for_car(car_id, track_id);
-        self.setup_cache.insert(key, setups.clone());
+        let setups = Arc::new(self.available_setups_for_car(car_id, track_id));
+        self.setup_cache.insert(key, Arc::clone(&setups));
         setups
     }
 
@@ -1888,14 +1888,6 @@ impl GcLauncherApp {
     fn drive_page(&mut self, ui: &mut egui::Ui) {
         let car_options = Arc::clone(&self.cars_cache);
         let selected_track_for_setups = self.selected_track.clone();
-        let mut setup_car_ids = self.drive_opponents_grid.iter()
-            .map(|opponent| opponent.car_id.clone()).collect::<HashSet<_>>();
-        setup_car_ids.insert(self.selected_car.clone());
-        let mut opponent_setup_options = HashMap::new();
-        for car_id in setup_car_ids {
-            let setups = self.cached_setups_for_car(&car_id, &selected_track_for_setups);
-            opponent_setup_options.insert(car_id, setups);
-        }
         let track_options = Arc::clone(&self.tracks_cache);
         let weather_options = Arc::clone(&self.weather_options);
         let selected_car_id = self.selected_car.clone();
@@ -2153,7 +2145,7 @@ impl GcLauncherApp {
                     .width(164.0)
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut self.drive_setup, String::new(), "Default");
-                        for setup in &setup_options {
+                        for setup in setup_options.iter() {
                             ui.selectable_value(&mut self.drive_setup, setup.clone(), setup);
                         }
                     });
