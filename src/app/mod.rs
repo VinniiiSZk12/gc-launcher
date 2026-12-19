@@ -3850,12 +3850,17 @@ impl GcLauncherApp {
                                     ui.label(RichText::new("Pacotes de clima e iluminação").size(10.0).color(MUTED));
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    ui.label(RichText::new("DETECÇÃO PENDENTE").size(9.0).strong().color(MUTED));
+                                    let packages_detected = self.installation.as_ref()
+                                        .is_some_and(|installation| installation.has_pure || installation.has_sol);
+                                    ui.label(RichText::new(if packages_detected { "PACOTE(S) DETECTADO(S)" } else { "NENHUM PACOTE DETECTADO" })
+                                        .size(9.0).strong().color(if packages_detected { GREEN } else { MUTED }));
                                 });
                             });
                             ui.separator();
                             info_row(ui, "CSP", if csp_detected { "Detectado" } else { "Não detectado" });
                             info_row(ui, "Versão CSP", &csp_version);
+                            info_row(ui, "Pure", if self.installation.as_ref().is_some_and(|installation| installation.has_pure) { "Detectado" } else { "Não detectado" });
+                            info_row(ui, "Sol", if self.installation.as_ref().is_some_and(|installation| installation.has_sol) { "Detectado" } else { "Não detectado" });
                             info_row(ui, "Weather presets", &total_presets.to_string());
                             if let Some(root) = &installation_root {
                                 let weather_presets_path = root.join("content").join("weather").display().to_string();
@@ -3865,7 +3870,7 @@ impl GcLauncherApp {
                                 info_row(ui, "Configuração CSP", &csp_config_path);
                             }
                             ui.add_space(9.0);
-                            ui.label(RichText::new("A detecção específica de Pure e Sol ainda não foi implementada. O GC Launcher não presume que esses pacotes estejam instalados apenas porque o CSP está presente.").size(10.0).color(MUTED));
+                            ui.label(RichText::new("A detecção procura diretórios Pure e Sol nos locais conhecidos de pacotes de clima. A presença do CSP, isoladamente, não é tratada como prova de que esses pacotes estejam instalados.").size(10.0).color(MUTED));
                         });
                     }
                 }
