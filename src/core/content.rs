@@ -98,6 +98,9 @@ pub fn set_enabled(root: &Path, id: &str, enabled: bool) -> Result<(), String> {
 
     let active_path = root.join(id);
     let disabled_path = root.join(format!("{id}-off"));
+    if active_path.exists() && disabled_path.exists() {
+        return Err("Existem diretórios ativo e desativado com o mesmo identificador.".to_owned());
+    }
     let (source, destination) = if enabled {
         if active_path.is_dir() {
             return Ok(());
@@ -253,7 +256,7 @@ mod tests {
         fs::create_dir_all(temp.0.join("sample_car")).unwrap();
         fs::create_dir_all(temp.0.join("sample_car-off")).unwrap();
         assert!(set_enabled(&temp.0, "sample_car", false).is_err());
-        assert!(set_enabled(&temp.0, "sample_car", true).is_ok());
+        assert!(set_enabled(&temp.0, "sample_car", true).is_err());
     }
 
     #[test]
