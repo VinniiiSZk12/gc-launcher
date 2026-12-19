@@ -132,10 +132,36 @@ type ContentScanResult = (
     Vec<crate::core::content::ContentEntry>,
     Vec<crate::core::content::ContentEntry>,
     Vec<String>,
+    HashMap<String, Option<PathBuf>>,
     Vec<String>,
     Vec<(String, PathBuf, Option<PathBuf>)>,
     Vec<(String, String, PathBuf, usize, Option<PathBuf>)>,
 );
+
+fn scan_weather_previews(root: &std::path::Path) -> HashMap<String, Option<PathBuf>> {
+    let mut previews = HashMap::new();
+    for directory in [
+        root.join("content").join("weather"),
+        root.join("extension").join("weather"),
+    ] {
+        for entry in std::fs::read_dir(directory).ok().into_iter().flatten().filter_map(Result::ok) {
+            if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.is_empty() || name.chars().any(|ch| matches!(ch, '/' | '\\' | '[' | ']' | '=')) {
+                continue;
+            }
+            let path = entry.path();
+            let preview = [
+                "preview.png", "preview.jpg", "preview.jpeg", "preview.webp",
+                "screenshot.png", "screenshot.jpg", "thumb.png",
+            ].iter().map(|file| path.join(file)).find(|candidate| candidate.is_file());
+            previews.entry(name.to_ascii_lowercase()).or_insert(preview);
+        }
+    }
+    previews
+}
 
 fn default_weather_options() -> Vec<String> {
     vec![
@@ -377,6 +403,7 @@ pub struct GcLauncherApp {
     preview_path_cache: HashMap<String, Option<PathBuf>>,
     setup_cache: HashMap<String, Arc<Vec<String>>>,
     weather_options: Arc<Vec<String>>,
+    weather_preview_cache: Arc<HashMap<String, Option<PathBuf>>>,
     preview_tx: mpsc::Sender<(PathBuf, Option<egui::ColorImage>)>,
     preview_rx: mpsc::Receiver<(PathBuf, Option<egui::ColorImage>)>,
     pending_previews: HashSet<PathBuf>,
@@ -402,6 +429,7 @@ impl GcLauncherApp {
         };
         let (cars_cache, tracks_cache) = (Arc::new(Vec::new()), Arc::new(Vec::new()));
         let weather_options = Arc::new(default_weather_options());
+        let weather_preview_cache = Arc::new(HashMap::new());
         let (preview_tx, preview_rx) = mpsc::channel();
         let (content_scan_tx, content_scan_rx) = mpsc::channel();
         let content_scan_generation = u64::from(installation.is_some());
@@ -413,10 +441,11 @@ impl GcLauncherApp {
                 let cars = crate::core::content::scan_cars(&root.join("content").join("cars"));
                 let tracks = crate::core::content::scan_tracks(&root.join("content").join("tracks"));
                 let weather = scan_weather_options(&root);
+                let weather_previews = scan_weather_previews(&root);
                 let controls = scan_controls_presets();
                 let showrooms = scan_showrooms(&root);
                 let apps = scan_applications(&root);
-                let _ = sender.send((generation, cars, tracks, weather, controls, showrooms, apps));
+                let _ = sender.send((generation, cars, tracks, weather, weather_previews, controls, showrooms, apps));
             });
         }
         let controls_preset_options = Vec::new();
@@ -458,7 +487,7 @@ impl GcLauncherApp {
                 .clamp(if matches!(saved_session, 0 | 1) { 0.0 } else { 1.0 }, 29.0)
         };
         Self {
-            installation, cars_cache, tracks_cache, showroom_cache: Arc::new(Vec::new()), app_cache: Arc::new(Vec::new()), content_scan_generation, preview_last_used: HashMap::new(), preview_clock: 0, status, page: Page::Drive, settings_page: SettingsPage::General,
+            installation, cars_cache, tracks_cache, showroom_cache: Arc::new(Vec::new()), app_cache: Arc::new(Vec::new()), weather_preview_cache, content_scan_generation, preview_last_used: HashMap::new(), preview_clock: 0, status, page: Page::Drive, settings_page: SettingsPage::General,
             drive_tab: DriveTab::Conditions, content_tab: 0, weather_tab: 0, showroom_tab: 0, apps_tab: 0, downloads_tab: 0, csp_category: 0, car_detail_tab: 0, track_detail_tab: 0, cars_filter: 0, tracks_filter: 0, cars_sort: 0, tracks_sort: 0, cars_search: String::new(), tracks_search: String::new(), section_search: String::new(), favorite_items: cc.storage.and_then(|storage| storage.get_string("gc.favorite_items")).and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default(), search: String::new(),
             selected_car: saved_value("gc.selected_car").unwrap_or_else(|| "ks_ferrari_sf15t".into()),
             selected_skin: saved_value("gc.selected_skin").unwrap_or_else(|| "default".into()),
@@ -571,6 +600,7 @@ impl GcLauncherApp {
         self.installation = ac_root::detect();
         self.showroom_cache = Arc::new(Vec::new());
         self.app_cache = Arc::new(Vec::new());
+        self.weather_preview_cache = Arc::new(HashMap::new());
         if let Some(installation) = &self.installation {
             self.cars_cache = Arc::new(Vec::new());
             self.tracks_cache = Arc::new(Vec::new());
@@ -581,10 +611,11 @@ impl GcLauncherApp {
                 let cars = crate::core::content::scan_cars(&root.join("content").join("cars"));
                 let tracks = crate::core::content::scan_tracks(&root.join("content").join("tracks"));
                 let weather = scan_weather_options(&root);
+                let weather_previews = scan_weather_previews(&root);
                 let controls = scan_controls_presets();
                 let showrooms = scan_showrooms(&root);
                 let apps = scan_applications(&root);
-                let _ = sender.send((generation, cars, tracks, weather, controls, showrooms, apps));
+                let _ = sender.send((generation, cars, tracks, weather, weather_previews, controls, showrooms, apps));
             });
             self.status = "Instalação detectada · indexando conteúdo em segundo plano".into();
         } else {
@@ -4250,7 +4281,7 @@ impl eframe::App for GcLauncherApp {
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         ctx.set_zoom_factor(self.ui_scale.clamp(0.8, 1.4));
-        for (generation, cars, tracks, weather, controls, showrooms, apps) in self.content_scan_rx.try_iter() {
+        for (generation, cars, tracks, weather, weather_previews, controls, showrooms, apps) in self.content_scan_rx.try_iter() {
             if generation != self.content_scan_generation {
                 continue;
             }
@@ -4264,6 +4295,7 @@ impl eframe::App for GcLauncherApp {
             }
             merged_weather.sort_by_key(|name| name.to_ascii_lowercase());
             self.weather_options = Arc::new(merged_weather);
+            self.weather_preview_cache = Arc::new(weather_previews);
             if !weather_option_available(&self.weather_options, &self.drive_weather) {
                 self.drive_weather = self.weather_options.first().cloned().unwrap_or_else(|| "3_clear".into());
             }
